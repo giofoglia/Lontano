@@ -1,0 +1,106 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import './journey.css'
+import './strings'
+import type { Place } from '../types'
+import { useT } from '../lib/i18n'
+import { localHits, mergeHits, searchPhoton, type PlaceHit } from './places'
+
+export interface PlacePickerProps {
+  value: Place | null
+  onChange: (p: Place) => void
+  placeholder?: string
+}
+
+const labelOf = (p: Place | null) => (p ? (p.country ? `${p.name}, ${p.country}` : p.name) : '')
+
+export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) {
+  const t = useT()
+  const id = useId()
+  const [text, setText] = useState(labelOf(value))
+  const [open, setOpen] = useState(false)
+  const [hits, setHits] = useState<PlaceHit[]>([])
+  const [busy, setBusy] = useState(false)
+  const [active, setActive] = useState(0)
+  const typed = useRef(false)
+  const root = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  // reflect outside changes of the value
+  useEffect(() => { typed.current = false; setText(labelOf(value)) }, [value])
+
+  // bundled matches at once, Photon after a pause in typing
+  useEffect(() => {
+    if (!typed.current) return
+    const q = text.trim()
+    const local = localHits(q)
+    setHits(local)
+    setActive(0)
+    if (q.length < 2) { setBusy(false); return }
+    setBusy(true)
+    const ctl = new AbortController()
+    const timer = setTimeout(() => {
+      searchPhoton(q, ctl.signal)
+        .then(remote => { setHits(mergeHits(local, remote)); setBusy(false) })
+        .catch(e => { if (e?.name !== 'AbortError') setBusy(false) })
+    }, 350)
+    return () => { clearTimeout(timer); ctl.abort() }
+  }, [text])
+
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => { if (root.current && !root.current.contains(e.target as Node)) { setOpen(false); typed.current = false; setText(labelOf(value)) } }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open, value])
+
+  const choose = (h: PlaceHit) => {
+    typed.current = false
+    setOpen(false)
+    setText(labelOf(h.place))
+    onChange(h.place)
+  }
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => Math.min(hits.length - 1, a + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(0, a - 1)) }
+    else if (e.key === 'Enter') { if (open && hits[active]) { e.preventDefault(); choose(hits[active]) } }
+    else if (e.key === 'Escape') { if (open) { e.preventDefault(); setOpen(false); typed.current = false; setText(labelOf(value)) } }
+  }
+
+  const showList = open && text.trim().length > 0
+  return (
+    <div className="lj-place" ref={root}>
+      <div className="lj-place-field">
+        <svg className="lj-place-pin" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 .8a5 5 0 0 0-5 5c0 3.600 5 9.400 5 9.400s5-5.800 5-9.400a5 5 0 0 0-5-5zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" /></svg>
+        <input
+          ref={input} type="text" role="combobox" autoComplete="off" spellCheck={false}
+          aria-expanded={showList} aria-controls={id + '-list'} aria-autocomplete="list"
+          aria-activedescendant={showList && hits[active] ? `${id}-o${active}` : undefined}
+          aria-label={placeholder ?? t('journey.place.placeholder')}
+          placeholder={placeholder ?? t('journey.place.placeholder')}
+          value={text}
+          onChange={e => { typed.current = true; setText(e.target.value); setOpen(true) }}
+          onFocus={e => { e.target.select() }}
+          onKeyDown={onKey}
+        />
+        {text && (
+          <button type="button" className="lj-place-clear" aria-label={t('journey.place.clear')}
+            onClick={() => { typed.current = true; setText(''); setHits([]); setOpen(false); input.current?.focus() }}>×</button>
+        )}
+      </div>
+      {showList && (
+        <ul className="lj-place-list" role="listbox" id={id + '-list'}>
+          {hits.map((h, i) => (
+            <li key={`${h.place.name}|${h.place.lon}|${h.place.lat}`} id={`${id}-o${i}`} role="option" aria-selected={i === active}
+              onPointerEnter={() => setActive(i)} onPointerDown={e => e.preventDefault()} onClick={() => choose(h)}>
+              <span className="lj-place-name">{h.place.name}</span>
+              <span className="lj-place-detail">{h.detail}</span>
+            </li>
+          ))}
+          {busy && <li className="lj-place-note" role="presentation">{t('journey.place.searching')}</li>}
+          {!busy && hits.length === 0 && <li className="lj-place-note" role="presentation">{t('journey.place.none')}</li>}
+        </ul>
+      )}
+    </div>
+  )
+}
