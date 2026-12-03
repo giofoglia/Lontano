@@ -30,16 +30,9 @@ const PLACES: Record<string, Place> = {
   Kyoto: { name: 'Kyoto', country: 'Japan', lon: 135.7681, lat: 35.0116 },
   Sydney: { name: 'Sydney', country: 'Australia', lon: 151.2093, lat: -33.8688 },
 }
-const SAMPLE = `Dear Tomás,
+const SAMPLE = `Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
 
-it has been far too long. Winter came slowly here, and this morning the whole street smelled of woodsmoke and roasted chestnuts. I thought of you at once.
-
-By the time this reaches you, half of my news will be old. I rather like that: è così che dovrebbe essere, perché l'attesa fa già parte della lettera.
-
-Write back when the swallows return.
-
-Yours, ever,
-Giulia`
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.`
 
 const H = 3600000
 const SPEEDS: [string, number][] = [['Paused', 0], ['Real time', 1], ['1 min / s', 60], ['1 hour / s', 3600], ['6 hours / s', 21600], ['1 day / s', 86400]]
