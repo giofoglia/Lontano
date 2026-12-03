@@ -6,8 +6,8 @@ import { useLang, useT } from '../../lib/i18n'
 import './strings'
 import './desk.css'
 import {
-  BlotterArt, CandleArt, CopybookArt, DeskDefs, InkwellArt, KeepsakeBoxArt, LetterBundleArt, LetterOpenerArt, LetterRackArt,
-  PaperStackArt, PensArt, PounceArt, SpectaclesArt, StampBoxArt, WatchArt, WaxSealArt, useNow,
+  BlotterArt, CandleArt, CopybookArt, DeskDefs, InkwellArt, KeepsakeBoxArt, LetterRackArt,
+  PaperStackArt, PensArt, PounceArt, StampBoxArt, WatchArt, WaxSealArt, useNow,
 } from './art'
 
 /** The steps of the letter, in order. The composer and the desk share this list. */
@@ -84,13 +84,3 @@ export function DeskShelf(p: DeskShelfProps) {
   )
 }
 
-/** Things that simply lie about on the desk top (wide screens only). */
-export function DeskClutter() {
-  return (
-    <div className="dk-clutter" aria-hidden="true">
-      <LetterBundleArt />
-      <SpectaclesArt />
-      <LetterOpenerArt />
-    </div>
-  )
-}

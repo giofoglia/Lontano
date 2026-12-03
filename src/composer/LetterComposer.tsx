@@ -22,7 +22,7 @@ import { fileToPhoto, sepiaPhoto } from './photo'
 import { SealingStep } from './sealing/SealingStep'
 import { PenTray, usePenPrefs } from './pens'
 import type { ToolId } from './pens'
-import { DeskClutter, DeskShelf, STEPS } from './desk/Desk'
+import { DeskShelf, STEPS } from './desk/Desk'
 import type { StepId } from './desk/Desk'
 import { useDeskTextures } from './desk/textures'
 
@@ -648,7 +648,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         waxColor={design.envelope.sealColor} fontFamily={m.family} enclosed={atts.length} />
 
       <div className="lc-desk">
-        <DeskClutter />
         {onSheet ? sheet : id === 'post' ? post : envelopes}
         <section className="lc-panel" ref={panelRef} aria-labelledby={sealUid + 'ph'}>
           <h3 className="lc-panel-head" id={sealUid + 'ph'} ref={panelHead} tabIndex={-1}>
