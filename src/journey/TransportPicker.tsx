@@ -58,7 +58,7 @@ export function TransportPicker({ from, to, value, onChange }: TransportPickerPr
                   </span>
                 ) : (
                   <span className="lj-tariff-reason">
-                    {same ? t('journey.picker.samePlace') : info.maxRangeKm ? t('journey.picker.tooFar', { max: fmtKm(info.maxRangeKm) }) : t('journey.error.unavailable')}
+                    {same ? t('journey.picker.samePlace') : t('journey.error.unavailable')}
                   </span>
                 )}
               </button>

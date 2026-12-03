@@ -173,7 +173,10 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
       document.removeEventListener('visibilitychange', wake)
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
-      try { scene?.dispose() } catch { /* context already gone */ }
+      try {
+        const left = scene?.dispose()
+        if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sealingDisposed = left
+      } catch { /* context already gone */ }
       scene = null
       canvas.remove()
       if (directorRef.current === director) directorRef.current = null

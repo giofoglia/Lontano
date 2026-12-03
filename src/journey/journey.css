@@ -141,16 +141,16 @@
 @keyframes lj-pulse { 0% { transform: scale(.25); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
 .lj-letter-scale { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: scale(var(--lj-ms, 1)); transition: transform .7s ease; }
 .lj-letter-body { position: absolute; transform-origin: 50% 50%; }
-.lj-letter-body .ljs { position: relative; filter: drop-shadow(0 0 .6px #f6ecd4) drop-shadow(0 0 1.2px rgba(246,236,212,.9)); }
+.lj-letter-body .ljs { display: block; position: relative; filter: drop-shadow(0 0 .9px #f6ecd4); }
 /* a breath of bare paper behind the engraving, so map lettering does not tangle with it */
 .lj-letter-halo { position: absolute; left: -12%; right: -12%; top: 4%; bottom: -6%; border-radius: 50%; background: radial-gradient(closest-side, rgba(246,236,212,.62), rgba(246,236,212,.4) 55%, rgba(246,236,212,0)); transition: background 2s linear; }
-.lj-med-air:not(.lj-rest) .lj-letter-halo { top: -34%; bottom: 30%; }
+.lj-med-air:not(.lj-rest) .lj-letter-halo { top: -18%; bottom: 14%; }
 .lj-lantern .lj-letter-halo { background: radial-gradient(closest-side, rgba(255,214,130,.6), rgba(255,206,110,.3) 55%, rgba(255,200,90,0)); }
 .lj-lantern { --ljs-glow: 1; --ljs-lamp: #ffd678; }
 /* flyers ride above their spot; a shadow on the ground marks it */
-.lj-letter-lift { transition: transform 1.8s cubic-bezier(.3, .1, .3, 1); will-change: transform; }
-.lj-med-air:not(.lj-rest) .lj-letter-lift { transform: translateY(-36%); }
-.lj-letter-shadow { position: absolute; left: -17px; top: -3.5px; width: 34px; height: 7px; border-radius: 50%; background: radial-gradient(closest-side, rgba(46,33,24,.34), rgba(46,33,24,0)); opacity: 0; transition: opacity 1.8s; }
+.lj-letter-lift { line-height: 0; transition: transform 1.8s cubic-bezier(.3, .1, .3, 1); will-change: transform; }
+.lj-med-air:not(.lj-rest) .lj-letter-lift { transform: translateY(-20%); }
+.lj-letter-shadow { position: absolute; left: -17px; top: -3.5px; width: 34px; height: 7px; border-radius: 50%; background: radial-gradient(closest-side, rgba(46,33,24,.5), rgba(46,33,24,.22) 60%, rgba(46,33,24,0)); opacity: 0; transition: opacity 1.8s; }
 .lj-med-air:not(.lj-rest) .lj-letter-shadow { opacity: 1; animation: lj-shadow 3.8s ease-in-out infinite; }
 @keyframes lj-shadow { 0%, 100% { transform: scale(1.08); } 50% { transform: scale(.88); } }
 
@@ -250,7 +250,7 @@
 .lj-c-icon { position: absolute; display: block; line-height: 0; color: #2a1c12; pointer-events: none; --icon-paper: #f6ecd4; --ljs-accent: var(--lj-wax); filter: drop-shadow(0 0 1px #f6ecd4) drop-shadow(0 0 1.5px #f6ecd4); }
 /* the thumbnail keeps a still engraving that merely bobs: no articulated animation here */
 .lj-c-icon .ljs, .lj-c-icon .ljs * { animation: none !important; }
-.lj-c-bob { display: block; animation: lj-c-bob 1.7s ease-in-out infinite; will-change: transform; }
+.lj-c-bob { display: block; line-height: 0; animation: lj-c-bob 1.7s ease-in-out infinite; will-change: transform; }
 .lj-arrived .lj-c-bob { animation: none; }
 @keyframes lj-c-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-1.5px) rotate(1.5deg); } }
 .lj-c-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(46,33,24,.28); }

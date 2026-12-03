@@ -1,7 +1,7 @@
 /* Lontano · courier sprites. All selectors and keyframes are prefixed ljs-.
    Only transform and opacity are animated. Every animated part also carries a static pose inline,
    so with animations off (prefers-reduced-motion, or the still icons) the drawing is a complete engraving. */
-.ljs { display: block; overflow: visible; }
+.ljs { overflow: visible; }
 .ljs-far { opacity: .62; }
 .ljs-fx { pointer-events: none; }
 .ljs-puff, .ljs-mark, .ljs-fxo { opacity: 0; }

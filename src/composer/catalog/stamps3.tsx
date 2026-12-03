@@ -426,7 +426,7 @@ const heron = (c: Ctx, W: number, H: number): ReactNode => {
 }
 
 // ---------- the heavens ----------
-const sunFace = (c: Ctx, W: number, H: number): ReactNode => {
+export const sunFace = (c: Ctx, W: number, H: number): ReactNode => {
   const cx = W / 2, cy = H / 2
   return (
     <g>
@@ -548,7 +548,7 @@ const HAIR = 'M19 5.2 C14.6 5 11.8 7.6 11.2 11 C13.6 10.4 15.6 11.4 16.6 13.6 C1
 
 type Headgear = 'laurel' | 'wheat' | 'wings' | 'towers' | 'none'
 
-function head(c: Ctx, gear: Headgear, o: { cameo?: boolean } = {}): ReactNode {
+export function head(c: Ctx, gear: Headgear, o: { cameo?: boolean } = {}): ReactNode {
   const leafD = 'M0 0 C1 -1.6 3.4 -1.9 5 -0.6 C3.6 0.8 1.2 1 0 0 Z'
   const wreath: [number, number, number][] = [[13.4, 9.6, -160], [15, 8, -140], [17.4, 7.2, -118], [20, 7.4, -96], [22.6, 8.4, -74], [24.6, 10.2, -54], [26, 12.6, -36], [26.6, 15.4, -18], [13.6, 10.6, -128], [16, 9.6, -104], [18.8, 9.6, -80], [21.4, 10.8, -58], [23.4, 12.8, -40], [24.4, 15.4, -22]]
   return (
@@ -647,5 +647,3 @@ export const STAMPS_3: StampDef[] = [
   stamp({ id: 'turrita', series: 'allegories', ink: '#a3242f', value: '40', art: c => oval(c, profile('towers', true), { bottom: 'QUARANTA PASSI', solid: true }) }),
   stamp({ id: 'cameo', series: 'allegories', ink: '#3a3a3a', ink2: '#b84a62', value: '50', art: c => oval(c, cameo, { bottom: 'CINQUANTA' }) }),
 ]
-
-export const _unused3 = [sea, birds]

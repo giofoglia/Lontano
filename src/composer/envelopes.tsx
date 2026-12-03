@@ -9,34 +9,18 @@ import { luminance, shade } from './geometry'
 import { resolvePaper } from './papers'
 import { StampArt } from './stamps'
 import { WaxSealArt } from './seals'
+import './stationery.css'
+import { useTex } from './paper/textures'
+import {
+  ENVELOPE_STYLES, ENVELOPE_FAMILIES, envelopeStyleById, flapOf, outlinePath, linerPaint, marbleKey, wearLayers,
+  Marks, StringButton, StringTie, AddressBlock, SenderBlock,
+} from './paper/envelopeKit'
 
-export interface EnvelopeStyleDef {
-  id: string
-  nameKey: string
-  /** default envelope colour (the user may override it) */
-  color: string
-  border?: 'airmail' | 'mourning'
-  lining: { kind: 'plain' | 'diamonds' | 'sprigs' | 'stripes'; a: string; b: string }
-}
-
-export const ENVELOPE_STYLES: EnvelopeStyleDef[] = [
-  { id: 'classic', nameKey: 'composer.env.classic', color: '#f2e8d0', lining: { kind: 'plain', a: '#e6d8b8', b: '#e6d8b8' } },
-  { id: 'airmail', nameKey: 'composer.env.airmail', color: '#f3f0e6', border: 'airmail', lining: { kind: 'stripes', a: '#dfe7ee', b: '#cdd9e4' } },
-  { id: 'kraft', nameKey: 'composer.env.kraft', color: '#c9a474', lining: { kind: 'plain', a: '#b78f5e', b: '#b78f5e' } },
-  { id: 'paleblue', nameKey: 'composer.env.paleblue', color: '#cdd9e4', lining: { kind: 'plain', a: '#eef2f4', b: '#eef2f4' } },
-  { id: 'mourning', nameKey: 'composer.env.mourning', color: '#efebe2', border: 'mourning', lining: { kind: 'plain', a: '#3a3633', b: '#3a3633' } },
-  { id: 'lined', nameKey: 'composer.env.lined', color: '#efe4cc', lining: { kind: 'diamonds', a: '#27405e', b: '#c9a24a' } },
-  { id: 'lined-rose', nameKey: 'composer.env.linedRose', color: '#f1ddd6', lining: { kind: 'sprigs', a: '#8f3d55', b: '#f3d3cf' } },
-]
-
-export function envelopeStyleById(id: string) {
-  return ENVELOPE_STYLES.find(s => s.id === id) ?? ENVELOPE_STYLES[0]
-}
+export type { EnvelopeStyleDef, EnvFamily } from './paper/envelopeKit'
+export { ENVELOPE_STYLES, ENVELOPE_FAMILIES, envelopeStyleById }
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
 const EW = 320, EH = 210
-const FLAP = 'M0,0 L320,0 L173,113 Q160,123 147,113 Z'
-const FLAP_UP = 'M0,0 L320,0 L173,-113 Q160,-123 147,-113 Z'
 
 type Who = { name: string; place: string; country?: string } | null
 const who = (u: User | null | undefined): Who => u ? { name: u.name, place: u.place.name, country: u.place.country } : null
@@ -75,46 +59,69 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
   const f = who(from), r = who(to)
   const textStyle = (size: number) => ({ fontFamily: font.family, fontSize: size * font.scale })
 
+  const geom = flapOf(style)
+  const stock = style.stock ?? 'wove'
+  const grainUrl = useTex(cheap ? null : 'grain:' + stock)
+  const linerSeen = side === 'back' && (flap === 'open' || letter !== 'hidden')
+  const marbleUrl = useTex(linerSeen ? marbleKey(style) : null)
+  const liner = linerSeen ? linerPaint(style, uid, marbleUrl) : { defs: null, fill: style.lining.a }
+  const wear = style.wear ?? 0
+  const dog = wear >= 0.8 ? (side === 'front' ? 'bl' as const : 'br' as const) : null
+  const outline = outlinePath(dog)
+  const worn = wear > 0 && !cheap ? wearLayers(uid, wear, side, color) : null
+  const gilt = style.trim === 'gilt'
+  const body = `${geom.throat} ${dog === 'br' ? 'V192 L302 210' : 'V210'} H0 Z`
+
   const defs = (
     <defs>
+      {grainUrl && (
+        <pattern id={uid + 'g'} width="124" height="124" patternUnits="userSpaceOnUse">
+          <image href={grainUrl} width="124" height="124" preserveAspectRatio="none" />
+        </pattern>
+      )}
       {!cheap && (
-        <filter id={uid + 't'} x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" seed="3" />
-          <feColorMatrix values="0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .08  0 0 0 .55 -.16" />
-          <feComposite in2="SourceAlpha" operator="in" />
-        </filter>
+        <linearGradient id={uid + 'lt'} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity={dark ? 0.1 : 0.22} /><stop offset=".45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#2a1a08" stopOpacity={dark ? 0.2 : 0.09} />
+        </linearGradient>
+      )}
+      {!cheap && (
+        <linearGradient id={uid + 'fl'} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity=".16" /><stop offset=".5" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#2a1a08" stopOpacity=".07" />
+        </linearGradient>
+      )}
+      {side === 'back' && (<>
+        <linearGradient id={uid + 'fs'} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="26">
+          <stop offset="0" stopColor="#1d120a" stopOpacity=".3" /><stop offset="1" stopColor="#1d120a" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={uid + 'fc'}><path d={geom.flap} /></clipPath>
+        <clipPath id={uid + 'bc'}><path d={body} /></clipPath>
+        <clipPath id={uid + 'th'}><path d={`${geom.throat} V-200 H0 Z`} /></clipPath>
+      </>)}
+      {gilt && (
+        <linearGradient id={uid + 'au'} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#8a6a1f" /><stop offset=".3" stopColor="#f0d98a" /><stop offset=".55" stopColor="#b08a30" /><stop offset=".8" stopColor="#f6e6a6" /><stop offset="1" stopColor="#8a6a1f" />
+        </linearGradient>
       )}
       {style.border === 'airmail' && (
         <pattern id={uid + 'a'} width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="24" height="24" fill={color} /><rect width="6" height="24" fill="#b3312c" /><rect x="12" width="6" height="24" fill="#2b4a80" />
         </pattern>
       )}
-      {style.lining.kind === 'diamonds' && (
-        <pattern id={uid + 'l'} width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="16" height="16" fill={style.lining.a} /><rect x="5" y="5" width="6" height="6" fill="none" stroke={style.lining.b} strokeWidth="1" /><circle cx="0" cy="0" r="1.2" fill={style.lining.b} /><circle cx="16" cy="16" r="1.2" fill={style.lining.b} /><circle cx="0" cy="16" r="1.2" fill={style.lining.b} /><circle cx="16" cy="0" r="1.2" fill={style.lining.b} />
-        </pattern>
-      )}
-      {style.lining.kind === 'sprigs' && (
-        <pattern id={uid + 'l'} width="20" height="20" patternUnits="userSpaceOnUse">
-          <rect width="20" height="20" fill={style.lining.a} />
-          <g fill={style.lining.b}><circle cx="5" cy="5" r="1.6" /><circle cx="3" cy="7.4" r="1.2" /><circle cx="7.4" cy="7" r="1.2" /><circle cx="15" cy="15" r="1.6" /><circle cx="13" cy="17.4" r="1.2" /><circle cx="17.4" cy="17" r="1.2" /></g>
-          <path d="M5 8 v4 M15 18 v2 M15 0 v2" stroke={style.lining.b} strokeWidth=".7" />
-        </pattern>
-      )}
-      {style.lining.kind === 'stripes' && (
-        <pattern id={uid + 'l'} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="10" height="10" fill={style.lining.a} /><rect width="5" height="10" fill={style.lining.b} />
-        </pattern>
-      )}
+      {liner.defs}
+      {worn?.defs}
     </defs>
   )
-  const lining = style.lining.kind === 'plain' ? style.lining.a : `url(#${uid}l)`
+  const lining = liner.fill
   const border = style.border === 'airmail'
-    ? <rect x="5" y="5" width={EW - 10} height={EH - 10} fill="none" stroke={`url(#${uid}a)`} strokeWidth="10" />
+    ? <rect x="5" y="5" width={EW - 10} height={EH - 10} fill="none" stroke={`url(#${uid}a)`} strokeWidth="10" opacity=".92" />
     : style.border === 'mourning'
       ? <rect x="4.5" y="4.5" width={EW - 9} height={EH - 9} fill="none" stroke="#1c1a19" strokeWidth="9" />
       : null
-  const texture = cheap ? null : <rect width={EW} height={EH} rx="2.5" filter={`url(#${uid}t)`} opacity=".8" style={{ mixBlendMode: 'multiply' }} />
+  const grainFill = grainUrl ? `url(#${uid}g)` : null
+  const shadow = (<>
+    <path d={outline} transform="translate(1.5 3)" fill="#1d120a" opacity={cheap ? 0.18 : 0.2} />
+    {!cheap && <path d={outline} transform="translate(2.5 7)" fill="#1d120a" opacity=".08" />}
+  </>)
   const vb = `0 ${-headroom} ${EW} ${EH + headroom}`
 
   if (side === 'front') {
@@ -124,20 +131,29 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
     return (
       <svg className="lc-env-svg" viewBox={vb} role="img" aria-label={title}>
         {defs}
-        <rect x="1.5" y="3" width={EW - 1} height={EH} rx="3" fill="#1d120a" opacity={cheap ? 0.18 : 0.22} />
-        <rect width={EW} height={EH} rx="2.5" fill={color} />
-        {texture}
+        {shadow}
+        <path d={outline} fill={color} />
+        {grainFill && <path d={outline} fill={grainFill} />}
+        {!cheap && <path d={outline} fill={`url(#${uid}lt)`} />}
+        {!cheap && (<>
+          {/* the flap on the other side shows faintly through the paper */}
+          <path d={geom.flap} fill="none" stroke={edge} strokeWidth="1.3" opacity=".1" transform="translate(0 .7)" />
+          <path d={geom.flap} fill="none" stroke="#fff" strokeWidth=".9" opacity={dark ? 0.06 : 0.22} />
+        </>)}
         {border}
-        <rect x=".5" y=".5" width={EW - 1} height={EH - 1} rx="2.5" fill="none" stroke={edge} strokeWidth="1" opacity=".7" />
+        {gilt && <rect x="6.5" y="6.5" width={EW - 13} height={EH - 13} fill="none" stroke={`url(#${uid}au)`} strokeWidth="1.1" />}
+        <Marks style={style} />
+        <path d={outline} fill="none" stroke={edge} strokeWidth="1" opacity=".7" />
+        {dog && (<>
+          <path d="M0 192 L18 210 L20.500 189.500 Z" fill="#1d120a" opacity=".16" />
+          <path d="M0 192 L18 210 L18 192 Z" fill={shade(color, dark ? 0.12 : -0.05)} stroke={edge} strokeWidth=".6" strokeLinejoin="round" />
+        </>)}
         {r ? (
-          <g fill={ink} textAnchor="middle" style={{ mixBlendMode: dark ? 'normal' : 'multiply' }}>
-            <text x="150" y="112" style={textStyle(fit(name, 27, 0.5 * font.scale, 210))}>{name}</text>
-            <text x="160" y="143" style={textStyle(fit(place, 21, 0.5 * font.scale, 190))}>{place}</text>
-            {r.country && <text x="172" y="169" style={textStyle(fit(r.country, 17, 0.5 * font.scale, 170))}>{r.country}</text>}
-          </g>
+          <AddressBlock lines={[name, place, ...(r.country ? [r.country] : [])]} font={font} ink={ink} dark={dark} />
         ) : (
           <g stroke={edge} strokeWidth="1" strokeDasharray="1 4" strokeLinecap="round"><path d="M70 112 H240 M90 140 H240 M110 166 H240" /></g>
         )}
+        {worn?.art}
         <g transform="translate(254 17) rotate(2.5 24 28) scale(.8)"><StampArt id={env.stampId} flat={cheap} /></g>
         {postmark && d && (
           <g transform="rotate(-9 236 48)" fill="none" stroke="#221c1a" opacity=".78" style={{ mixBlendMode: 'multiply' }}>
@@ -168,16 +184,26 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
       {defs}
       <clipPath id={uid + 'c1'}><path d="M-80 -80 H2 L-7 -30 L6 -8 L-5 18 L3 80 H-80 Z" /></clipPath>
       <clipPath id={uid + 'c2'}><path d="M80 -80 H2 L-7 -30 L6 -8 L-5 18 L3 80 H80 Z" /></clipPath>
-      <rect x="1.5" y="3" width={EW - 1} height={EH} rx="3" fill="#1d120a" opacity={cheap ? 0.18 : 0.22} />
-      <rect width={EW} height={EH} rx="2.5" fill={lining} />
-      <path d="M0 0 L160 104 L320 0 Z" fill="#000" opacity=".12" />
+      {shadow}
+      {/* inside of the front panel */}
+      <path d={outline} fill={lining} />
+      <path d={`${geom.throat} Z`} fill="#000" opacity=".1" />
       <g className="lc-flap-in">
-        <path d={FLAP_UP} fill={lining} />
-        <path d={FLAP_UP} fill="none" stroke={color} strokeWidth="7" strokeLinejoin="round" />
-        <path d={FLAP_UP} fill="none" stroke={edge} strokeWidth=".8" />
+        <g transform="scale(1 -1)">
+          <path d={geom.flap} fill={lining} />
+          <g clipPath={`url(#${uid}fc)`}>
+            <path d={geom.flap} fill="none" stroke={shade(color, dark ? 0.06 : -0.02)} strokeWidth="15" strokeLinejoin="round" />
+            <path d={geom.flap} fill="none" stroke="#fff" strokeWidth="6" strokeLinejoin="round" opacity={dark ? 0.08 : 0.2} />
+            {gilt && <path d={geom.flap} fill="none" stroke={`url(#${uid}au)`} strokeWidth="1" transform="translate(0 -8.500)" opacity=".9" />}
+            <rect width={EW} height="26" fill={`url(#${uid}fs)`} />
+          </g>
+          <path d={geom.flap} fill="none" stroke={edge} strokeWidth=".8" />
+          <path className="lc-flap-shade" d={geom.flap} fill="#1d120a" />
+        </g>
       </g>
       {letter !== 'hidden' && (
         <g className="lc-env-letter">
+          <rect x="45.500" y="64.500" width="232" height="80" fill="#1d120a" opacity=".2" />
           <g className="lc-env-fold is-top" style={{ transformOrigin: '0px 62px' }}>
             <rect x="44" y="-18" width="232" height="80" fill={paper.color} stroke="rgba(60,40,20,.25)" strokeWidth=".6" />
             <g stroke={design.inkColor} strokeWidth="1.3" opacity=".5" strokeLinecap="round"><path d="M62 4 H150 M62 22 H256 M62 36 H250 M62 50 H258" /></g>
@@ -187,29 +213,45 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
             <g stroke={design.inkColor} strokeWidth="1.3" opacity=".5" strokeLinecap="round"><path d="M62 156 H252 M62 170 H258 M62 184 H200 M180 206 H250" /></g>
           </g>
           <rect x="44" y="62" width="232" height="80" fill={shade(paper.color, -0.03)} stroke="rgba(60,40,20,.3)" strokeWidth=".6" />
-          <g stroke={design.inkColor} strokeWidth="1.3" opacity=".5" strokeLinecap="round"><path d="M62 78 H256 M62 92 H250 M62 106 H258 M62 120 H244 M62 134 H254" /></g>
+          {/* the folded edges of the sheets behind */}
+          <path d="M44.500 64.200 H275.500 M44.500 66.300 H275.500" stroke="rgba(60,40,20,.2)" strokeWidth=".5" />
+          <rect x="44" y="62" width="232" height="9" fill="#fff" opacity=".25" />
+          <g stroke={design.inkColor} strokeWidth="1.3" opacity=".5" strokeLinecap="round"><path d="M62 80 H256 M62 93 H250 M62 106 H258 M62 120 H244 M62 134 H254" /></g>
         </g>
       )}
-      <path d="M0 0 L160 104 L320 0 V210 H0 Z" fill={color} />
-      {!cheap && <path d="M0 0 L160 104 L320 0 V210 H0 Z" filter={`url(#${uid}t)`} opacity=".8" style={{ mixBlendMode: 'multiply' }} />}
-      <path d="M0 210 L136 90 M320 210 L184 90" stroke={edge} strokeWidth="1" opacity=".8" fill="none" />
-      <path d="M0 210 L136 90 L160 104 L184 90 L320 210 Z" fill="#fff" opacity=".07" />
-      <path d="M0 0 L160 104 L320 0" stroke={edge} strokeWidth=".8" fill="none" opacity=".6" />
-      {border}
-      <rect x=".5" y=".5" width={EW - 1} height={EH - 1} rx="2.5" fill="none" stroke={edge} strokeWidth="1" opacity=".7" />
-      <g className="lc-flap-out">
-        <path d={FLAP} fill="#1d120a" opacity=".2" transform="translate(0 2.6)" />
-        <path d={FLAP} fill={shade(color, dark ? 0.05 : 0.035)} />
-        {!cheap && <path d={FLAP} filter={`url(#${uid}t)`} opacity=".8" style={{ mixBlendMode: 'multiply' }} />}
-        {style.border === 'mourning' && <path d="M4 3 L160 116 L316 3" fill="none" stroke="#1c1a19" strokeWidth="7" />}
-        <path d={FLAP} fill="none" stroke={edge} strokeWidth=".9" />
-        {f && (
-          <g fill={ink} textAnchor="middle" style={{ mixBlendMode: dark ? 'normal' : 'multiply' }}>
-            <text x="160" y="27" style={textStyle(fit(f.name, 15, 0.5 * font.scale, 170))}>{f.name}</text>
-            <text x="160" y="45" style={textStyle(fit(f.place, 12.5, 0.5 * font.scale, 120))}>{f.place}</text>
-          </g>
-        )}
+      {/* shade thrown into the pocket by the back panels */}
+      <g clipPath={`url(#${uid}th)`}>
+        <path d={geom.throat} fill="none" stroke="#1d120a" strokeWidth="13" opacity=".1" />
+        <path d={geom.throat} fill="none" stroke="#1d120a" strokeWidth="5" opacity=".14" />
       </g>
+      <path d={body} fill={color} />
+      {grainFill && <path d={body} fill={grainFill} />}
+      {!cheap && <path d={body} fill={`url(#${uid}lt)`} />}
+      <path d={geom.bottom} fill="#fff" opacity=".07" clipPath={`url(#${uid}bc)`} />
+      <path d={geom.seams} stroke={edge} strokeWidth="1" opacity=".75" fill="none" />
+      {!cheap && <path d={geom.seams} stroke="#fff" strokeWidth=".8" opacity={dark ? 0.1 : 0.4} fill="none" transform="translate(0 1.200)" />}
+      <path d={geom.throat} stroke={edge} strokeWidth=".8" fill="none" opacity=".6" />
+      {border && <g clipPath={`url(#${uid}bc)`}>{border}</g>}
+      <path d={outline} fill="none" stroke={edge} strokeWidth="1" opacity=".7" />
+      {style.closure === 'string' && <StringButton y={152} />}
+      <g className="lc-flap-out">
+        <path d={geom.flap} fill="#1d120a" opacity=".2" transform="translate(0 2.6)" />
+        {!cheap && <path d={geom.flap} fill="#1d120a" opacity=".09" transform="translate(.5 5.500)" />}
+        <path d={geom.flap} fill={shade(color, dark ? 0.05 : 0.035)} />
+        {grainFill && <path d={geom.flap} fill={grainFill} />}
+        {!cheap && <path d={geom.flap} fill={`url(#${uid}fl)`} />}
+        <g clipPath={`url(#${uid}fc)`}>
+          {style.border === 'mourning' && <path d={geom.flap} fill="none" stroke="#1c1a19" strokeWidth="15" />}
+          {style.border === 'airmail' && <path d={geom.flap} fill="none" stroke={`url(#${uid}a)`} strokeWidth="13" opacity=".92" />}
+          {gilt && <path d={geom.flap} fill="none" stroke={`url(#${uid}au)`} strokeWidth="1.1" transform="translate(0 -5.500)" />}
+        </g>
+        <path d={geom.flap} fill="none" stroke={edge} strokeWidth=".9" />
+        {f && <SenderBlock name={f.name} place={f.place} font={font} ink={ink} dark={dark} y={style.border ? 34 : 27} />}
+        {style.closure === 'string' && <StringButton y={84} />}
+        <path className="lc-flap-shade" d={geom.flap} fill="#1d120a" />
+      </g>
+      {style.closure === 'string' && <g className="lc-env-string"><StringTie y1={84} y2={152} /></g>}
+      {worn?.art}
       <g transform="translate(160 117) scale(.45)">
         {sealButton ? (
           <g className="lc-seal-btn" role="button" tabIndex={0} aria-label={sealButton.label} onClick={sealButton.onActivate} onKeyDown={key}>
@@ -269,7 +311,7 @@ export function Envelope({ design, from, to, side, sealed, onOpen, size = 'md', 
   return (
     <div className={`lc-env is-${size}` + (interactive ? ' is-openable' : '') + (stage > 0 ? ' is-opening' : '')}>
       <EnvelopeArt
-        design={design} from={from} to={to} side={s} cheap={size === 'sm'} headroom={interactive ? 126 : 0} postmark={postmark} title={label}
+        design={design} from={from} to={to} side={s} cheap={size === 'sm'} headroom={interactive ? Math.max(126, flapOf(envelopeStyleById(design.envelope.styleId)).tip + 8) : 0} postmark={postmark} title={label}
         flap={!sealed || stage >= 2 ? (sealed ? 'open' : 'closed') : 'closed'}
         letter={interactive ? (stage >= 3 ? 'out' : 'in') : 'hidden'}
         seal={!sealed ? 'none' : stage >= 1 ? 'cracked' : 'pressed'}

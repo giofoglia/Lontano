@@ -1,26 +1,40 @@
-// Journey planning: real roads (OSRM), real sea lanes (marnet), geodesics for wings.
+// Journey planning: real roads (OSRM routers), verified sea lanes and harbour approaches, geodesics for wings.
 import type { Journey, JourneyLeg, Place, TransportId } from '../types'
 import { CITIES, cityToPlace, nearestCity } from './cities'
-import { curvedLine, decodePolyline, gcArc, haversineKm, polylineKm, simplifyTo, unwrap, type LonLat } from './geo'
+import { curvedLine, decodePolyline, gcArc, haversineKm, polylineKm, simplify, simplifyTo, unwrap, type LonLat } from './geo'
 import { sameLandmass } from './land'
 import { PORTS, portName, type Port } from './ports'
-import { loadSea, seaDistanceKm, seaPath, seaReady } from './seaGraph'
-import { MAX_RANGE_KM, SPEED_KM_PER_DAY } from './transports'
-import { getLang } from '../lib/i18n'
+import { harbourOf, loadSea, seaDistanceKm, seaPath, seaReady, type Harbour } from './seaGraph'
+import { SPEED_KM_PER_DAY } from './transports'
+import { getLang, t } from '../lib/i18n'
 
 const DAY = 86400000
-const OSRM = 'https://router.project-osrm.org/route/v1/driving/'
-const OSRM_TIMEOUT = 12000
+/**
+ * Public routers speaking the OSRM HTTP API. The OSRM demo server is rate limited and now and then
+ * fails, so every request falls back to the FOSSGIS servers (and the other way round) before a line is drawn by hand.
+ */
+const ROUTERS = {
+  osrm: 'https://router.project-osrm.org/route/v1/driving/',
+  'fossgis-car': 'https://routing.openstreetmap.de/routed-car/route/v1/driving/',
+  'fossgis-foot': 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/',
+} as const
+type RouterId = keyof typeof ROUTERS
 /** Great-circle to road distance fudge used for estimates. */
 const LAND_DETOUR = 1.3
 const AIR_DETOUR = 1.06
 /** A city this close to a harbour is "effectively a port". */
 const PORT_CITY_KM = 22
-const MAX_POINTS = 3000
+/** Point budget of all the land legs of a journey together. */
+const MAX_LAND_POINTS = 2600
 /** Extra reluctance to haul mail overland to a far harbour (as if it cost this many km/day on top). */
 const PORT_HAUL_KM_PER_DAY = 350
 
-type LandMode = 'foot' | 'horse' | 'coach' | 'train'
+/** Where the line of a leg came from: a road router, a real ferry line, the verified sea lanes, a geodesic, or (last resort) drawn by hand. */
+export type LegSource = RouterId | 'ferry' | 'lanes' | 'geodesic' | 'drawn'
+const sources = new WeakMap<JourneyLeg, LegSource>()
+/** Diagnostics: how the line of a planned leg was obtained. */
+export const legSource = (leg: JourneyLeg): LegSource | undefined => sources.get(leg)
+
 type SeaMode = 'sail' | 'steamer'
 
 const ll = (p: { lon: number; lat: number }): LonLat => [p.lon, p.lat]
@@ -37,19 +51,29 @@ function modesFor(t: TransportId): { land: LandMode; sea: SeaMode } {
   }
 }
 
-function mkLeg(mode: TransportId, from: Place, to: Place, coords: LonLat[], km?: number): JourneyLeg {
+function mkLeg(mode: TransportId, from: Place, to: Place, coords: LonLat[], source: LegSource, km?: number): JourneyLeg {
   const distanceKm = km ?? polylineKm(coords)
-  return { mode, from, to, coords, distanceKm, durationMs: (distanceKm / SPEED_KM_PER_DAY[mode]) * DAY }
+  const leg: JourneyLeg = { mode, from, to, coords, distanceKm, durationMs: (distanceKm / SPEED_KM_PER_DAY[mode]) * DAY }
+  sources.set(leg, source)
+  return leg
 }
+
+const round5 = (c: LonLat[]): LonLat[] => c.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5])
 
 function finish(legs: JourneyLeg[]): Journey {
   legs = legs.filter(l => l.coords.length >= 2 && l.distanceKm > 0.01)
-  const totalKm = legs.reduce((s, l) => s + l.distanceKm, 0)
-  // keep the stored polylines light, sharing the point budget by length
+  const landKm = legs.reduce((s, l) => s + (sources.get(l) === 'lanes' ? 0 : l.distanceKm), 0)
+  // keep the stored polylines light: the land legs share a point budget by length
   let x0: number | null = null
   for (const l of legs) {
-    const budget = Math.max(300, Math.min(1500, Math.round((MAX_POINTS * l.distanceKm) / (totalKm || 1))))
-    let c = simplifyTo(l.coords as LonLat[], budget)
+    let c: LonLat[]
+    if (sources.get(l) === 'lanes') {
+      // a ship's course is never loosened: a wider tolerance could pull the line across a headland
+      c = round5(simplify(l.coords as LonLat[], 0.00003))
+    } else {
+      const budget = Math.max(300, Math.min(1500, Math.round((MAX_LAND_POINTS * l.distanceKm) / (landKm || 1))))
+      c = simplifyTo(l.coords as LonLat[], budget)
+    }
     // keep longitudes continuous across legs so the whole route can be drawn as one line
     if (x0 !== null) {
       const shift = Math.round((x0 - c[0][0]) / 360) * 360
@@ -58,20 +82,25 @@ function finish(legs: JourneyLeg[]): Journey {
     x0 = c[c.length - 1][0]
     l.coords = c
   }
-  return { legs, totalKm, totalMs: legs.reduce((s, l) => s + l.durationMs, 0) }
+  return { legs, totalKm: legs.reduce((s, l) => s + l.distanceKm, 0), totalMs: legs.reduce((s, l) => s + l.durationMs, 0) }
 }
 
-// ── OSRM ────────────────────────────────────────────────────────────────────
+// ── Roads ───────────────────────────────────────────────────────────────────
 
 interface RoadSegment { ferry: boolean; coords: LonLat[]; km: number }
-type RoadResult = { ok: true; segments: RoadSegment[]; km: number } | { ok: false; reason: 'noroute' | 'error' }
+type RoadOk = { ok: true; segments: RoadSegment[]; km: number; router: RouterId }
+type RoadResult = RoadOk | { ok: false; reason: 'noroute' | 'error' }
+type LandMode = 'foot' | 'horse' | 'coach' | 'train'
 
-async function osrm(a: LonLat, b: LonLat): Promise<RoadResult> {
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+const fmt = (p: LonLat) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`
+
+/** One request to one router. `a`/`b` are the true ends of the leg, `qa`/`qb` the points sent to the router. */
+async function askRouter(id: RouterId, a: LonLat, b: LonLat, qa: LonLat, qb: LonLat, timeoutMs: number): Promise<RoadResult> {
   const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), OSRM_TIMEOUT)
+  const timer = setTimeout(() => ctl.abort(), timeoutMs)
   try {
-    const url = `${OSRM}${a[0].toFixed(5)},${a[1].toFixed(5)};${b[0].toFixed(5)},${b[1].toFixed(5)}?overview=false&steps=true&geometries=polyline6`
-    const res = await fetch(url, { signal: ctl.signal })
+    const res = await fetch(`${ROUTERS[id]}${fmt(qa)};${fmt(qb)}?overview=false&steps=true&geometries=polyline6`, { signal: ctl.signal })
     const data = await res.json().catch(() => null)
     if (!data) return { ok: false, reason: 'error' }
     if (data.code === 'NoRoute' || data.code === 'NoSegment') return { ok: false, reason: 'noroute' }
@@ -99,9 +128,9 @@ async function osrm(a: LonLat, b: LonLat): Promise<RoadResult> {
     if (!merged.length) return { ok: false, reason: 'noroute' }
     // start and end exactly at the two places
     const first = merged[0], lastS = merged[merged.length - 1]
-    if (haversineKm(a, first.coords[0]) > 0.02) first.coords.unshift(a)
-    if (haversineKm(b, lastS.coords[lastS.coords.length - 1]) > 0.02) lastS.coords.push(b)
-    return { ok: true, segments: merged, km: merged.reduce((s, x) => s + x.km, 0) }
+    if (haversineKm(a, first.coords[0]) > 0.02) { first.km += first.ferry ? 0 : haversineKm(a, first.coords[0]); first.coords.unshift(a) }
+    if (haversineKm(b, lastS.coords[lastS.coords.length - 1]) > 0.02) { lastS.km += lastS.ferry ? 0 : haversineKm(b, lastS.coords[lastS.coords.length - 1]); lastS.coords.push(b) }
+    return { ok: true, segments: merged, km: merged.reduce((s, x) => s + x.km, 0), router: id }
   } catch {
     return { ok: false, reason: 'error' }
   } finally {
@@ -109,13 +138,60 @@ async function osrm(a: LonLat, b: LonLat): Promise<RoadResult> {
   }
 }
 
+/** Routers that failed lately are asked last for a while. */
+const sickUntil: Partial<Record<RouterId, number>> = {}
+/** One request at a time per router, out of courtesy to the public servers. */
+const lanes: Partial<Record<RouterId, Promise<unknown>>> = {}
+const roadCache = new Map<string, RoadOk>()
+
+function routerOrder(mode: LandMode, gcKm: number): RouterId[] {
+  // the foot router knows lanes, steps and footbridges: right for a walker, and for the last streets to any door or quay
+  const order: RouterId[] = mode === 'foot' || gcKm < 25 ? ['fossgis-foot', 'osrm', 'fossgis-car'] : ['osrm', 'fossgis-car']
+  const now = Date.now()
+  return order.slice().sort((x, y) => Number((sickUntil[x] ?? 0) > now) - Number((sickUntil[y] ?? 0) > now))
+}
+
+/**
+ * A road route between two points: asks the routers in turn, with retries and a pause between rounds.
+ * 'noroute' only when the routers agree that no road connects the two; 'error' when none of them answered.
+ */
+async function road(a: LonLat, b: LonLat, mode: LandMode, qa: LonLat = a, qb: LonLat = b): Promise<RoadResult> {
+  const gc = haversineKm(a, b)
+  const order = routerOrder(mode, gc)
+  const key = `${order.includes('fossgis-foot') ? 'f' : 'c'}|${fmt(a)}|${fmt(b)}|${fmt(qa)}|${fmt(qb)}`
+  const hit = roadCache.get(key)
+  if (hit) return hit
+  // long hauls take the servers a while and the answers are large
+  const timeoutMs = Math.min(45000, 9000 + gc * 4)
+  const refused = new Set<RouterId>()
+  const rounds: RouterId[] = [...order, ...order.slice(0, 2)]
+  for (let i = 0; i < rounds.length; i++) {
+    const id = rounds[i]
+    if (refused.has(id)) continue
+    if (i >= order.length) await sleep(i === order.length ? 700 : 1500)
+    const prev = lanes[id] ?? Promise.resolve()
+    const job = prev.then(() => askRouter(id, a, b, qa, qb, timeoutMs))
+    lanes[id] = job.catch(() => {})
+    const r = await job
+    if (r.ok) {
+      delete sickUntil[id]
+      if (roadCache.size > 60) roadCache.clear()
+      roadCache.set(key, r)
+      return r
+    }
+    if (r.reason === 'noroute') { refused.add(id); if (refused.size >= Math.min(2, order.length)) return r }
+    else sickUntil[id] = Date.now() + 60000
+  }
+  return { ok: false, reason: refused.size ? 'noroute' : 'error' }
+}
+
 /** Name for a ferry landing: nearest known harbour or city, else Photon reverse geocoding (once), else coordinates. */
-async function landingPlace(p: LonLat): Promise<Place> {
+async function landingPlace(p: LonLat, not?: string): Promise<Place> {
   let best: Port | null = null, bd = 9
-  for (const port of PORTS) { const d = haversineKm(p, ll(port)); if (d < bd) { bd = d; best = port } }
+  for (const port of PORTS) { const d = haversineKm(p, ll(port)); if (d < bd && portName(port) !== not) { bd = d; best = port } }
   if (best) return { name: portName(best), lon: p[0], lat: p[1] }
   const near = nearestCity(p[0], p[1], 8)
-  if (near) return { ...cityToPlace(near.city), lon: p[0], lat: p[1] }
+  if (near && cityToPlace(near.city).name !== not) return { ...cityToPlace(near.city), lon: p[0], lat: p[1] }
   for (const lang of getLang() === 'en' ? ['&lang=en'] : ['&lang=' + getLang(), '']) {
     try {
       const ctl = new AbortController()
@@ -134,26 +210,33 @@ async function landingPlace(p: LonLat): Promise<Place> {
   return { name: `${Math.abs(p[1]).toFixed(1)}°${p[1] >= 0 ? 'N' : 'S'} ${Math.abs(p[0]).toFixed(1)}°${p[0] >= 0 ? 'E' : 'W'}`, lon: p[0], lat: p[1] }
 }
 
-/** Turns an OSRM result into legs, switching to a ship for ferry crossings. */
-async function roadLegs(r: Extract<RoadResult, { ok: true }>, from: Place, to: Place, land: LandMode, sea: SeaMode): Promise<JourneyLeg[]> {
-  // a few streets between the door and the quay are not a stage of their own
-  const segs = r.segments.map(s => ({ ...s, coords: s.coords.slice() }))
-  if (segs.length > 1 && !segs[0].ferry && segs[0].km < 15) { const s = segs.shift()!; segs[0].coords.unshift(...s.coords.slice(0, -1)); segs[0].km += s.km }
-  if (segs.length > 1 && !segs[segs.length - 1].ferry && segs[segs.length - 1].km < 15) { const s = segs.pop()!; const l = segs[segs.length - 1]; l.coords.push(...s.coords.slice(1)); l.km += s.km }
+/** Turns a road route into legs, switching to a ship for ferry crossings (drawn along the real ferry line). */
+async function roadLegs(r: RoadOk, from: Place, to: Place, land: LandMode, sea: SeaMode): Promise<JourneyLeg[]> {
+  const segs = r.segments
   const stops: Place[] = [from]
-  for (let i = 1; i < segs.length; i++) stops.push(await landingPlace(segs[i].coords[0]))
+  for (let i = 1; i < segs.length; i++) {
+    // the two ends of a short crossing must not get the same name (both shores of a strait lie near one harbour)
+    let stop = await landingPlace(segs[i].coords[0])
+    if (stop.name === stops[i - 1].name) stop = await landingPlace(segs[i].coords[0], stop.name)
+    stops.push(stop)
+  }
   stops.push(to)
-  return segs.map((s, i) => mkLeg(s.ferry ? sea : land, stops[i], stops[i + 1], s.coords, s.km))
+  return segs.map((s, i) => mkLeg(s.ferry ? sea : land, stops[i], stops[i + 1], s.coords.slice(), s.ferry ? 'ferry' : r.router, s.km))
 }
 
+/** Last resort when no router answers: a gently bowed line. */
 function fallbackLandLeg(from: Place, to: Place, mode: LandMode): JourneyLeg {
   const coords = curvedLine(ll(from), ll(to))
-  return mkLeg(mode, from, to, coords, Math.max(polylineKm(coords), haversineKm(ll(from), ll(to)) * 1.15))
+  return mkLeg(mode, from, to, coords, 'drawn', Math.max(polylineKm(coords), haversineKm(ll(from), ll(to)) * 1.15))
 }
 
-/** Land legs between two places; null when no road connects them. */
-async function landLegs(from: Place, to: Place, land: LandMode, sea: SeaMode): Promise<JourneyLeg[] | null> {
-  const r = await osrm(ll(from), ll(to))
+/**
+ * Land legs between two places; null when no road connects them.
+ * `qFrom`/`qTo`: the point handed to the router instead of the place itself (the quay beside a dock).
+ */
+async function landLegs(from: Place, to: Place, land: LandMode, sea: SeaMode, qFrom?: LonLat, qTo?: LonLat): Promise<JourneyLeg[] | null> {
+  if (haversineKm(ll(from), ll(to)) < 0.03) return []
+  const r = await road(ll(from), ll(to), land, qFrom ?? ll(from), qTo ?? ll(to))
   if (r.ok) return roadLegs(r, from, to, land, sea)
   if (r.reason === 'noroute') return null
   return [fallbackLandLeg(from, to, land)]
@@ -171,7 +254,9 @@ function isPortCity(p: Place, c: { port: Port; km: number }): boolean {
  * stay on land (`towards` given), also those of its landmass that lie closest to the other end.
  */
 function portCandidates(p: Place, towards?: Place, n = 6): { port: Port; km: number }[] {
-  const all = PORTS.map(port => ({ port, km: haversineKm(ll(p), ll(port)) })).sort((a, b) => a.km - b.km)
+  const usable = seaReady() ? PORTS.filter(port => harbourOf(port)) : PORTS
+  const all = usable.map(port => ({ port, km: haversineKm(ll(p), ll(port)) })).sort((a, b) => a.km - b.km)
+  if (!all.length) return []
   const own = all.find(c => isPortCity(p, c))
   if (own) return [own]
   const same = all.filter(c => sameLandmass(p, c.port))
@@ -186,7 +271,7 @@ function portCandidates(p: Place, towards?: Place, n = 6): { port: Port; km: num
   return out
 }
 
-interface SeaPair { a: Port; b: Port; landA: number; landB: number; seaKm: number; ms: number; km: number; cost: number }
+interface SeaPair { a: Port; b: Port; landA: number; landB: number; ownA: boolean; ownB: boolean; seaKm: number; ms: number; km: number; cost: number }
 
 /** Ranks embark/arrival harbour pairs by total travel time. Uses the sea network when loaded. */
 function seaPairs(from: Place, to: Place, land: LandMode, sea: SeaMode, preferLand: boolean): SeaPair[] {
@@ -195,39 +280,33 @@ function seaPairs(from: Place, to: Place, land: LandMode, sea: SeaMode, preferLa
   for (const ca of portCandidates(from, preferLand ? to : undefined)) for (const cb of portCandidates(to, preferLand ? from : undefined)) {
     if (ca.port === cb.port) continue
     const seaKm = seaReady()
-      ? seaDistanceKm(ll(ca.port), ll(cb.port), canals)
+      ? seaDistanceKm(ca.port, cb.port, canals)
       : haversineKm(ll(ca.port), ll(cb.port)) * 1.35
     if (!isFinite(seaKm)) continue
-    const landA = isPortCity(from, ca) ? 0 : ca.km * LAND_DETOUR
-    const landB = isPortCity(to, cb) ? 0 : cb.km * LAND_DETOUR
+    const ownA = isPortCity(from, ca), ownB = isPortCity(to, cb)
+    const landA = ownA ? ca.km : ca.km * LAND_DETOUR
+    const landB = ownB ? cb.km : cb.km * LAND_DETOUR
     const ms = ((landA + landB) / SPEED_KM_PER_DAY[land] + seaKm / SPEED_KM_PER_DAY[sea]) * DAY
     out.push({
-      a: ca.port, b: cb.port, landA, landB, seaKm, ms,
+      a: ca.port, b: cb.port, landA, landB, ownA, ownB, seaKm, ms,
       km: landA + seaKm + landB,
       // mail goes to a nearby harbour: overland hauls to a distant one are penalised beyond their travel time
-      cost: preferLand ? ms : ms + ((landA + landB) / PORT_HAUL_KM_PER_DAY) * DAY,
+      cost: preferLand ? ms : ms + (((ownA ? 0 : landA) + (ownB ? 0 : landB)) / PORT_HAUL_KM_PER_DAY) * DAY,
     })
   }
   return out.sort((x, y) => x.cost - y.cost)
 }
 
-/** Long open-ocean hops of the network become great-circle arcs. */
-function densify(c: LonLat[]): LonLat[] {
-  const out: LonLat[] = [c[0]]
-  for (let i = 1; i < c.length; i++) {
-    const d = haversineKm(c[i - 1], c[i])
-    if (d > 250) {
-      const arc = gcArc(c[i - 1], c[i], 120)
-      const shift = Math.round((c[i - 1][0] - arc[0][0]) / 360) * 360
-      for (let k = 1; k < arc.length - 1; k++) out.push([arc[k][0] + shift, arc[k][1]])
-    }
-    out.push(c[i])
-  }
-  return out
+/** The dock of a port as a stop of the journey. In the traveller's own town it is "the port of" that town. */
+function dockPlace(port: Port, h: Harbour, town: Place, own: boolean): Place {
+  const same = own && (town.name === port.en || town.name === port.it || haversineKm(ll(town), ll(port)) < 8)
+  return { name: same ? t('journey.place.portOf', { name: town.name }) : portName(port), lon: h.dock[0], lat: h.dock[1] }
 }
 
-const portPlace = (p: Port): Place => ({ name: portName(p), lon: p.lon, lat: p.lat })
-
+/**
+ * Road to the dock, ship from dock to dock along the verified lanes, road from the dock: always these
+ * three parts, even when either town is itself a harbour (then the road is just the streets to the quay).
+ */
 async function seaJourney(from: Place, to: Place, land: LandMode, sea: SeaMode, preferLand: boolean): Promise<JourneyLeg[]> {
   await loadSea()
   const pairs = seaPairs(from, to, land, sea, preferLand)
@@ -237,23 +316,23 @@ async function seaJourney(from: Place, to: Place, land: LandMode, sea: SeaMode, 
   for (let attempt = 0, i = 0; i < pairs.length && attempt < 4; i++) {
     const pair = pairs[i]
     if (badPorts.has(pair.a) || badPorts.has(pair.b)) continue
+    const ha = harbourOf(pair.a), hb = harbourOf(pair.b)
+    const course = ha && hb ? seaPath(pair.a, pair.b, sea === 'steamer') : null
+    if (!ha || !hb || !course) { badPorts.add(ha ? pair.b : pair.a); continue }
     attempt++
-    const pa = pair.landA === 0 ? from : portPlace(pair.a)
-    const pb = pair.landB === 0 ? to : portPlace(pair.b)
+    const pa = dockPlace(pair.a, ha, from, pair.ownA), pb = dockPlace(pair.b, hb, to, pair.ownB)
     const [la, lb] = await Promise.all([
-      pair.landA === 0 ? Promise.resolve([] as JourneyLeg[]) : landLegs(from, pa, land, sea),
-      pair.landB === 0 ? Promise.resolve([] as JourneyLeg[]) : landLegs(pb, to, land, sea),
+      landLegs(from, pa, land, sea, undefined, ha.quay),
+      landLegs(pb, to, land, sea, hb.quay, undefined),
     ])
-    const path = seaPath(ll(pair.a), ll(pair.b), sea === 'steamer')
-    if (!path) { badPorts.add(pair.a); continue }
-    const coords = densify(unwrap([ll(pa), ...path.slice(1, -1), ll(pb)]))
-    const seaLeg = mkLeg(sea, pa, pb, coords)
+    const seaLeg = mkLeg(sea, pa, pb, unwrap(course), 'lanes')
+    // in the harbour town itself a missing road is only a few streets: draw them rather than look for another port
     const legs = [
       ...(la ?? [fallbackLandLeg(from, pa, land)]),
       seaLeg,
       ...(lb ?? [fallbackLandLeg(pb, to, land)]),
     ]
-    if (la && lb) return legs
+    if ((la || pair.ownA) && (lb || pair.ownB)) return legs
     lastTry = lastTry ?? legs
     // no road to that harbour; if it was a long haul, give up on the other distant harbours too
     if (!la) { badPorts.add(pair.a); if (pair.landA > 1300) for (const p of pairs) if (p.landA > 1000) badPorts.add(p.a) }
@@ -296,12 +375,9 @@ function airStops(from: Place, to: Place): Place[] {
 
 // ── Public API ──────────────────────────────────────────────────────────────
 
-/** Cheap synchronous check, e.g. pigeon range. */
-export function isTransportAvailable(from: Place, to: Place, transport: TransportId): boolean {
-  const gc = haversineKm(ll(from), ll(to))
-  if (gc < 0.05) return false
-  const max = MAX_RANGE_KM[transport]
-  return max === undefined || gc <= max
+/** Cheap synchronous check: every transport can make any journey between two different places. */
+export function isTransportAvailable(from: Place, to: Place, _transport: TransportId): boolean {
+  return haversineKm(ll(from), ll(to)) >= 0.05
 }
 
 function overseas(from: Place, to: Place, gc: number): boolean {
@@ -343,12 +419,13 @@ export async function planJourney(from: Place, to: Place, transport: TransportId
   const a = ll(from), b = ll(to)
   const gc = haversineKm(a, b)
 
-  if (transport === 'pigeon') return finish([mkLeg('pigeon', from, to, gcArc(a, b, 25))])
+  // the pigeon flies the geodesic, over land and sea alike, however far
+  if (transport === 'pigeon') return finish([mkLeg('pigeon', from, to, gcArc(a, b, 25), 'geodesic')])
 
   if (transport === 'airmail') {
     const stops = airStops(from, to)
     const legs: JourneyLeg[] = []
-    for (let i = 1; i < stops.length; i++) legs.push(mkLeg('airmail', stops[i - 1], stops[i], gcArc(ll(stops[i - 1]), ll(stops[i]), 40)))
+    for (let i = 1; i < stops.length; i++) legs.push(mkLeg('airmail', stops[i - 1], stops[i], gcArc(ll(stops[i - 1]), ll(stops[i]), 40), 'geodesic'))
     return finish(legs)
   }
 
@@ -357,23 +434,23 @@ export async function planJourney(from: Place, to: Place, transport: TransportId
   if (!isLand(transport) || overseas(from, to, gc)) {
     try { return finish(await seaJourney(from, to, land, sea, isLand(transport))) } catch {
       // the sea-lane chart could not be loaded: draw the crossing as a plain arc
-      return finish([mkLeg(sea, from, to, gcArc(a, b, 80), gc * 1.3)])
+      return finish([mkLeg(sea, from, to, gcArc(a, b, 80), 'drawn', gc * 1.3)])
     }
   }
 
-  const road = await osrm(a, b)
-  if (road.ok) {
+  const byRoad = await road(a, b, land)
+  if (byRoad.ok) {
     // is the road absurdly longer than taking a ship?
-    if (road.km > gc * 1.6 + 150) {
+    if (byRoad.km > gc * 1.6 + 150) {
       try {
         await loadSea()
         const alt = seaPairs(from, to, land, sea, true)[0]
-        if (alt && road.km > 2 * alt.km && road.km - alt.km > 300) return finish(await seaJourney(from, to, land, sea, true))
+        if (alt && byRoad.km > 2 * alt.km && byRoad.km - alt.km > 300) return finish(await seaJourney(from, to, land, sea, true))
       } catch { /* keep the road */ }
     }
-    return finish(await roadLegs(road, from, to, land, sea))
+    return finish(await roadLegs(byRoad, from, to, land, sea))
   }
-  if (road.reason === 'noroute' || !sameLandmass(from, to)) {
+  if (byRoad.reason === 'noroute' || !sameLandmass(from, to)) {
     try { return finish(await seaJourney(from, to, land, sea, true)) } catch { /* fall through */ }
   }
   return finish([fallbackLandLeg(from, to, land)])

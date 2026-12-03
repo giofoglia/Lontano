@@ -1,8 +1,8 @@
 // Pictorial series: couriers and transport, lighthouses and harbours.
 import type { ReactNode } from 'react'
 import type { Ctx, StampDef } from './stampKit'
-import { ell, f2, hatchLines, rays, rect, starPoints, stamp } from './stampKit'
-import { commem, oval, tablet, wide } from './stampFrames'
+import { f2, rays, rect, starPoints, stamp } from './stampKit'
+import { oval, tablet, wide } from './stampFrames'
 import { birds, cloud, cypress, night, pine, sea, sky, wheel } from './stampScenes'
 
 // ---------- pictures ----------
@@ -18,7 +18,7 @@ function squareSail(c: Ctx, x: number, y0: number, y1: number, hw: number): Reac
   )
 }
 
-const ship = (c: Ctx, W: number, H: number): ReactNode => {
+export const ship = (c: Ctx, W: number, H: number): ReactNode => {
   const wl = H - 9.5
   return (
     <g>
@@ -92,7 +92,7 @@ const locomotive = (c: Ctx, W: number, H: number): ReactNode => {
 }
 
 
-const pigeon = (c: Ctx, W: number, H: number): ReactNode => (
+export const pigeon = (c: Ctx, W: number, H: number): ReactNode => (
   <g>
     {sky(c, W, H, { bottom: 1.7 })}
     {cloud(c, -2, H - 2.4, 15)}{cloud(c, 19, H - 0.6, 17, true)}{cloud(c, 22, 8, 9)}
@@ -148,7 +148,7 @@ const balloon = (c: Ctx, W: number, H: number): ReactNode => {
   )
 }
 
-const posthorn = (c: Ctx, W: number, H: number): ReactNode => (
+export const posthorn = (c: Ctx, W: number, H: number): ReactNode => (
   <g>
     {c.hatch(rect(0, 0, W, H), { angle: 0, gap: 0.8, sw: 0.18 })}
     {c.fine(rays(17.2, 19, 12, 24, 48), 0.18)}
@@ -703,5 +703,3 @@ export const STAMPS_1: StampDef[] = [
   stamp({ id: 'buoy', series: 'harbours', ink: '#9a2f24', value: '9', art: c => tablet(c, buoy, { top: 'SEGNALI' }) }),
   stamp({ id: 'boats', series: 'harbours', ink: '#1f6a55', value: '18', w: 78, h: 56, perf: 5.4, art: c => wide(c, boats, { caption: 'LE PARANZE' }) }),
 ]
-
-export const _unused1 = [ell, commem, hatchLines]

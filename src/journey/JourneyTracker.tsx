@@ -176,7 +176,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
         if (trailMedium.current !== medium && map.getLayer('lj-trail-line')) {
           trailMedium.current = medium
           map.setPaintProperty('lj-trail-line', 'line-gradient', trailGradient(medium))
-          map.setPaintProperty('lj-trail-line', 'line-width', medium === 'sea' ? 11 : medium === 'air' ? 4 : 9)
+          map.setPaintProperty('lj-trail-line', 'line-width', medium === 'sea' ? 15 : medium === 'air' ? 5 : 11)
         }
         const c = km >= journey.totalKm ? [] : trailCoords(journey, km, map)
         trail.setData({ type: 'FeatureCollection', features: c.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }] : [] })
@@ -277,7 +277,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       map.addLayer({ id: 'lj-route-air', type: 'line', source: 'lj-route', filter: ['==', ['get', 'medium'], 'air'], layout: round, paint: { 'line-color': MAP_COLORS.ink, 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [0.1, 3.4] } })
       map.addLayer({ id: 'lj-route-ants', type: 'line', source: 'lj-route', layout: { 'line-join': 'round' }, paint: { 'line-color': MAP_COLORS.wax, 'line-width': 2.2, 'line-opacity': 0.42, 'line-dasharray': ANTS[0] } })
       map.addLayer({ id: 'lj-done-halo', type: 'line', source: 'lj-done', layout: round, paint: { 'line-color': '#f6ecd4', 'line-width': 6.5, 'line-opacity': 0.8, 'line-blur': 1 } })
-      map.addLayer({ id: 'lj-trail-line', type: 'line', source: 'lj-trail', layout: round, paint: { 'line-width': 9, 'line-blur': 3, 'line-gradient': trailGradient('land') } })
+      map.addLayer({ id: 'lj-trail-line', type: 'line', source: 'lj-trail', layout: round, paint: { 'line-width': 11, 'line-blur': 2.5, 'line-gradient': trailGradient('land') } })
       map.addLayer({ id: 'lj-done-line', type: 'line', source: 'lj-done', layout: round, paint: { 'line-color': MAP_COLORS.wax, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 2.4, 10, 3.4] } })
       map.addLayer({
         id: 'lj-stops-ring', type: 'circle', source: 'lj-stops',

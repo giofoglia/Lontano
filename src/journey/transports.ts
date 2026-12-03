@@ -13,12 +13,8 @@ export const SPEED_KM_PER_DAY: Record<TransportId, number> = {
   train: 1000,   // railway mail, 1870-1900
   sail: 190,     // Atlantic packet, 1820s (mean of both directions)
   steamer: 750,  // mail steamer, 1880-1910
-  pigeon: 960,   // 80 km/h, a single daylight hop
+  pigeon: 960,   // 80 km/h on the wing, resting at night; flies straight over land and sea, any distance
   airmail: 3000, // 1920s-30s
-}
-/** Maximum range in km, where a transport has one. */
-export const MAX_RANGE_KM: Partial<Record<TransportId, number>> = {
-  pigeon: 1000,
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -28,7 +24,6 @@ export interface TransportInfo {
   /** short era label, e.g. "1830s" (language-neutral) */
   era: string
   medium: 'land' | 'sea' | 'air'
-  maxRangeKm?: number
   /** inline SVG silhouette, drawn facing right; uses currentColor */
   icon: ComponentType<IconProps>
   /** i18n key of the name, e.g. 'journey.transport.train' */
@@ -40,7 +35,6 @@ export interface TransportInfo {
 const def = (id: TransportId, era: string, medium: TransportInfo['medium'], icon: ComponentType<IconProps>): TransportInfo => ({
   id, era, medium, icon,
   kmPerDay: SPEED_KM_PER_DAY[id],
-  maxRangeKm: MAX_RANGE_KM[id],
   nameKey: `journey.transport.${id}`,
   descKey: `journey.transport.${id}.desc`,
 })

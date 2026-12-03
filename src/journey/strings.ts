@@ -15,7 +15,7 @@ registerStrings({
     'journey.transport.steamer': 'Mail steamer',
     'journey.transport.steamer.desc': 'Coal-fired liner, through Suez and Panama.',
     'journey.transport.pigeon': 'Carrier pigeon',
-    'journey.transport.pigeon.desc': 'Straight as the bird flies, one daylight hop.',
+    'journey.transport.pigeon.desc': 'Straight as the bird flies, over land and sea alike.',
     'journey.transport.airmail': 'Air mail',
     'journey.transport.airmail.desc': 'An open biplane, refuelling from field to field.',
 
@@ -33,7 +33,6 @@ registerStrings({
     'journey.picker.choose': 'Choose the two places first.',
     'journey.picker.arrives': 'arrives {date}',
     'journey.picker.perDay': '{km} km a day',
-    'journey.picker.tooFar': 'Too far: a pigeon flies {max} km at most.',
     'journey.picker.samePlace': 'Sender and receiver are in the same place.',
     'journey.picker.via': 'partly by {mode}',
     'journey.about': 'about {x}',
@@ -50,6 +49,7 @@ registerStrings({
     'journey.place.searching': 'Asking the gazetteer…',
     'journey.place.none': 'No such place in the gazetteer.',
     'journey.place.clear': 'Clear',
+    'journey.place.portOf': 'Port of {name}',
 
     'journey.map.label': 'Map of the letter’s journey',
     'journey.map.whole': 'Whole journey',
@@ -112,7 +112,7 @@ registerStrings({
     'journey.transport.steamer': 'Piroscafo postale',
     'journey.transport.steamer.desc': 'Transatlantico a carbone, per Suez e Panama.',
     'journey.transport.pigeon': 'Piccione viaggiatore',
-    'journey.transport.pigeon.desc': 'In linea d’aria, un solo volo alla luce del giorno.',
+    'journey.transport.pigeon.desc': 'In linea d’aria, sopra terre e mari senza distinzione.',
     'journey.transport.airmail': 'Posta aerea',
     'journey.transport.airmail.desc': 'Un biplano scoperto, di campo in campo per il rifornimento.',
 
@@ -130,7 +130,6 @@ registerStrings({
     'journey.picker.choose': 'Scegli prima le due località.',
     'journey.picker.arrives': 'arriva {date}',
     'journey.picker.perDay': '{km} km al giorno',
-    'journey.picker.tooFar': 'Troppo lontano: un piccione vola al massimo {max} km.',
     'journey.picker.samePlace': 'Mittente e destinatario sono nello stesso luogo.',
     'journey.picker.via': 'in parte con {mode}',
     'journey.about': 'circa {x}',
@@ -147,6 +146,7 @@ registerStrings({
     'journey.place.searching': 'Consulto il dizionario geografico…',
     'journey.place.none': 'Nessuna località con questo nome.',
     'journey.place.clear': 'Cancella',
+    'journey.place.portOf': 'Porto di {name}',
 
     'journey.map.label': 'Mappa del viaggio della lettera',
     'journey.map.whole': 'Tutto il viaggio',

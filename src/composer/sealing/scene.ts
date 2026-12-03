@@ -36,7 +36,8 @@ export interface SealingScene {
   stats(): { calls: number; triangles: number; geometries: number; textures: number; programs: number; dpr: number }
   /** called after a lost WebGL context has been restored */
   restore(): void
-  dispose(): void
+  /** frees every GPU resource; returns what three still counts as alive (should be all zero) */
+  dispose(): { geometries: number; textures: number }
 }
 
 // ---------------------------------------------------------------- small maths
@@ -333,7 +334,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
   ring.rotation.y = -ringA
   ring.castShadow = true
   candle.add(holder, ring)
-  const holderShadow = contact(shadowRound, 1.5, 1.5, 0.35)
+  const holderShadow = contact(shadowRound, 2.5, 2.5, 0.62)
   holderShadow.position.y = 0.0018
   candle.add(holderShadow)
 
@@ -359,7 +360,8 @@ export function createSealingScene(input: SceneInput): SealingScene {
     candleGeo.computeVertexNormals()
   }
   const candleBody = new THREE.Mesh(candleGeo, tallowMat)
-  candleBody.castShadow = true
+  // no cast shadow: a point light at the flame would throw a hard black disc around the foot of the candle,
+  // where a real flame (a soft, tall source over translucent wax) only leaves a gentle dimness
   candleBody.receiveShadow = true
   candle.add(candleBody)
   const dripMat = M(new THREE.MeshPhysicalMaterial({ color: 0xe9dcc0, roughness: 0.42, emissive: 0x6a3208, emissiveIntensity: 0.5, envMapIntensity: 0.6 }))
@@ -1016,8 +1018,10 @@ export function createSealingScene(input: SceneInput): SealingScene {
       envRT?.dispose()
       scene.environment = null
       renderer.renderLists.dispose()
+      const left = { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }
       renderer.dispose()
       renderer.forceContextLoss()
+      return left
     },
   }
   return api
