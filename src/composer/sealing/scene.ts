@@ -676,8 +676,9 @@ export function createSealingScene(input: SceneInput): SealingScene {
         const thin = (1 - smooth(seg(h, 0.003, 0.028))) * (0.55 - 0.3 * cool)
         let cr = base0.r, cg = base0.g, cb = base0.b
         if (mix2) {
-          const sw = 0.5 + 0.5 * Math.sin(14 * x + 9 * Math.sin(11 * z + 3 * x) + 2.2 * Math.atan2(z, x))
-          const m = smooth(sw) * 0.85
+          // a few swirled veins of the second colour, not even stripes
+          const sw = 0.5 + 0.5 * Math.sin(7 * x + 3.2 * Math.sin(6 * z + 2.5 * x) + 1.6 * Math.sin(9 * x - 5 * z) + 1.3 * Math.atan2(z, x))
+          const m = Math.pow(sw, 3.2) * 0.78
           cr = lerp(cr, wax2.r, m); cg = lerp(cg, wax2.g, m); cb = lerp(cb, wax2.b, m)
         }
         const dim = 1.04 - 0.16 * cool
