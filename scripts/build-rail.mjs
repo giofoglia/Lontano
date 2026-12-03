@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Builds src/journey/railData.ts: a routable network of the main railway lines, as the map draws them.
 //
-//   node scripts/build-rail.mjs [--cache DIR] [--zoom 8] [--regions europe,namerica] [--reuse-lines]
-//                               [--min-comp-km 60] [--simplify-m 45] [--report FILE]
+//   node scripts/build-rail.mjs [--cache DIR] [--zoom 8] [--regions europe,nafrica,levant,namerica] [--bbox W,S,E,N]
+//                               [--reuse-lines] [--min-comp-km 60] [--simplify-m 75] [--report FILE]
 //
 // What it does
 //   1. Fetches the OpenFreeMap vector tiles (OpenMapTiles schema, layer `transportation`) over the covered
@@ -10,9 +10,10 @@
 //      main lines: class `rail`, subclass rail or narrow_gauge, no `service` tag. Yards, sidings, spurs,
 //      crossovers, light rail, subways, trams, funiculars, monorails and heritage lines are left out.
 //      Every line is cut exactly at its tile's edge. The rail lines found in each tile are cached on disk.
-//   2. Joins the pieces into a graph: line ends within SNAP_M of another vertex are merged with it (this
-//      stitches lines across tile borders), and line ends close to the middle of another line split it
-//      there (junctions whose vertex the generalisation dropped). Undersea tunnels that the mail of the
+//   2. Nodes the pieces into a graph, longest line first: points within SNAP_M of the track built so far are
+//      snapped onto it and stretches already present are not added twice (this stitches lines across tile
+//      borders and folds twin tracks mapped as separate ways into one); loose ends close to the middle of
+//      another line join it there (junctions whose vertex the generalisation dropped). Undersea tunnels that the mail of the
 //      era could not use (Channel Tunnel) are cut. Only components of at least --min-comp-km are kept.
 //   3. Contracts chains of 2-way vertices into edges, simplifies them (Douglas-Peucker, --simplify-m)
 //      and writes compact integer arrays plus a grid index of the edges. The app decodes no tiles.
@@ -42,7 +43,7 @@ const log = (...a) => console.log(...a)
 const CACHE = arg('cache') ?? path.join(os.tmpdir(), 'lontano-rail-cache')
 const Z = Number(arg('zoom') ?? 8)
 const MIN_COMP_KM = Number(arg('min-comp-km') ?? 60)
-const SIMPLIFY_M = Number(arg('simplify-m') ?? 60)
+const SIMPLIFY_M = Number(arg('simplify-m') ?? 75)
 const REPORT = arg('report')
 const TILEJSON = 'https://tiles.openfreemap.org/planet'
 
@@ -61,7 +62,7 @@ const CUT = [
   { name: 'Channel Tunnel (1994)', box: [1.24, 50.9, 1.72, 51.12] },
 ]
 
-/** Line ends this close to another vertex are the same point (tile borders: ~1 tile unit, 40 m at z8). */
+/** Points of a line this close to the network built so far are snapped onto it (z8 tile unit: ~40 m). */
 const SNAP_M = 70
 /** Dead-end stubs shorter than this hanging off a junction are merge leftovers: removed. */
 const STUB_M = 1500
@@ -264,19 +265,18 @@ function buildGraph(lines) {
       if (i) {
         const px = l[i - 2], py = l[i - 1], m = meters(px, py, l[i], l[i + 1])
         const n = Math.floor(m / 400)
-        for (let k = 1; k <= n; k++) pts.push([px + ((l[i] - px) * k) / (n + 1), py + ((l[i + 1] - py) * k) / (n + 1), 1])
+        for (let k = 1; k <= n; k++) pts.push([px + ((l[i] - px) * k) / (n + 1), py + ((l[i + 1] - py) * k) / (n + 1)])
       }
-      pts.push([l[i], l[i + 1], 0])
+      pts.push([l[i], l[i + 1]])
     }
     let prev = -1, prevSnapped = false, prevPt = null
-    for (const [x, y, synthetic] of pts) {
+    for (const [x, y] of pts) {
       total++
-      let v = snap(x, y, SNAP_M), isSnapped = v >= 0
+      // (densified points that become vertices are dropped again by the simplification of the chains)
+      let v = snap(x, y, SNAP_M)
+      const isSnapped = v >= 0
       if (isSnapped) snapped++
-      else if (synthetic) {
-        // an inserted point off the network is dropped again unless it is needed to keep the shape
-        v = newV(Math.round(x), Math.round(y))
-      } else v = newV(Math.round(x), Math.round(y))
+      else v = newV(Math.round(x), Math.round(y))
       if (prev >= 0 && prev !== v) {
         if (cutBox(prevPt[0], prevPt[1], x, y)) { cut++; prev = -1 }
         else {
