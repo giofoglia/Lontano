@@ -110,7 +110,7 @@ async function buildNetwork() {
   let moved = 0, droppedNodes = 0
   await pool([...xs.keys()], 16, async i => {
     if ((await wt.clearLL(8, xs[i], ys[i])) >= 2 || (await wt.clearLL(10, xs[i], ys[i])) >= 1) { alive[i] = 1; return }
-    if (deg[i] >= 2 && Math.abs(xs[i]) !== 180) {
+    if (Math.abs(xs[i]) !== 180) {
       const c = await nearestWater(wt, 10, xs[i], ys[i], { minClear: 2, radius: 40 })
       if (c) { [xs[i], ys[i]] = wt.lonLat(10, c[0] + 0.5, c[1] + 0.5).map(round5); alive[i] = 1; moved++; return }
     }
@@ -133,7 +133,7 @@ async function buildNetwork() {
   await pool(toFix, 8, async (e, n) => {
     const leaf = deg[e.a] === 1 || deg[e.b] === 1
     const d = haversineKm(P(e.a), P(e.b))
-    const shape = leaf && d > 60 ? null : await repairLane(laneGeom(P(e.a), P(e.b)))
+    const shape = await repairLane(laneGeom(P(e.a), P(e.b)))
     if (shape && polylineKm(shape) < d * 4 + 40) { e.shape = shape; e.ok = true; rerouted++ }
     else { dropped++; droppedLanes.push({ a: P(e.a), b: P(e.b), km: Math.round(d), leaf, why: shape ? 'detour too long' : 'no water route' }) }
     if ((n + 1) % 100 === 0) log(`  ${n + 1}/${toFix.length}`)

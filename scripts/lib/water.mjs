@@ -536,7 +536,7 @@ export function makeRouter(wt, { debug = false } = {}) {
           while (e < n - 1 && !vOk[e]) e++
         }
       }
-      if (!route) return null
+      if (!route) return haversineKm(geom[0], geom[n - 1]) < 450 ? waterRoute(geom[0], geom[n - 1]) : null
       // drop what was already emitted beyond vertex s, then splice the route in
       out.length -= i - s
       out.push(...route.slice(1))
