@@ -687,7 +687,6 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const pct = Math.round(pos.progress * 1000) / 10
   const shownMode = journey.legs[Math.min(shown.leg, journey.legs.length - 1)]?.mode ?? letter.transport
   const chosen = TRANSPORTS[letter.transport]
-  const ChosenIcon = chosen.icon
   const notStarted = elapsed < 0
   const resting = arrived || notStarted
   useEffect(() => { frameRef.current = { resting, night } }, [resting, night])
@@ -732,7 +731,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
               <span className="lj-cartouche-title">
                 {from.place.name} <i>{t('journey.cartouche.to')}</i> {to.place.name}
               </span>
-              <span className="lj-cartouche-sub"><ChosenIcon size={15} /> {t(chosen.nameKey)}</span>
+              <span className="lj-cartouche-sub"><CourierSprite mode={letter.transport} motion="still" size={18} /> {t(chosen.nameKey)}</span>
             </div>
 
             <CompassRose ref={compassRef} />
@@ -752,10 +751,10 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
           </div>
 
           <div className="lj-controls" role="group" aria-label={t('journey.map.label')}>
-            <button type="button" className={view === 'whole' ? 'is-on' : ''} onClick={() => go('whole')} disabled={failed}>{t('journey.map.whole')}</button>
-            <button type="button" className={view === 'follow' ? 'is-on' : ''} onClick={() => go('follow')} disabled={failed}>{t('journey.map.follow')}</button>
-            <button type="button" className={view === 'origin' ? 'is-on' : ''} onClick={() => go('origin')} disabled={failed}>{t('journey.map.origin')}</button>
-            <button type="button" className={view === 'destination' ? 'is-on' : ''} onClick={() => go('destination')} disabled={failed}>{t('journey.map.destination')}</button>
+            <button type="button" className={view === 'whole' ? 'is-on' : ''} onClick={() => go('whole')} disabled={failed}><ViewIcon kind="whole" />{t('journey.map.whole')}</button>
+            <button type="button" className={view === 'follow' ? 'is-on' : ''} onClick={() => go('follow')} disabled={failed}><ViewIcon kind="follow" />{t('journey.map.follow')}</button>
+            <button type="button" className={view === 'origin' ? 'is-on' : ''} onClick={() => go('origin')} disabled={failed}><ViewIcon kind="origin" />{t('journey.map.origin')}</button>
+            <button type="button" className={view === 'destination' ? 'is-on' : ''} onClick={() => go('destination')} disabled={failed}><ViewIcon kind="destination" />{t('journey.map.destination')}</button>
           </div>
         </div>
 
@@ -805,7 +804,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
               <section className="lj-wb-now">
                 <span className="lj-wb-label">{t('journey.waybill.now')}</span>
                 <p className="lj-wb-leg">
-                  <span className="lj-wb-legicon"><info.icon size={26} /></span>
+                  <span className="lj-wb-legicon"><CourierSprite mode={mode} motion={notStarted ? 'resting' : 'moving'} size={40} /></span>
                   {notStarted ? t('journey.waybill.waiting') : leg ? t(`journey.leg.${mode}`, { from: leg.from.name, to: leg.to.name }) : ''}
                 </p>
                 <dl className="lj-wb-facts">
@@ -827,25 +826,6 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
             </>
           )}
 
-          <section className="lj-wb-legs">
-            <span className="lj-wb-label">{t('journey.waybill.legs')}</span>
-            <ol>
-              {journey.legs.map((l, i) => {
-                const state = arrived || i < pos.legIndex ? 'done' : i === pos.legIndex && !notStarted ? 'now' : 'todo'
-                const LegIcon = TRANSPORTS[l.mode].icon
-                return (
-                  <li key={i} className={`is-${state}`}>
-                    <span className="lj-tick" aria-label={state === 'done' ? t('journey.waybill.legDone') : state === 'now' ? t('journey.waybill.legNow') : undefined}>
-                      {state === 'done' ? '✓' : ''}
-                    </span>
-                    <span className="lj-leg-icon"><LegIcon size={15} /></span>
-                    <span className="lj-leg-text">{t(`journey.leg.${l.mode}`, { from: l.from.name, to: l.to.name })}</span>
-                    <span className="lj-leg-km">{fmtKm(l.distanceKm)} km</span>
-                  </li>
-                )
-              })}
-            </ol>
-          </section>
         </aside>
       </div>
 
@@ -890,6 +870,14 @@ function LetterMarker({ mode, west, resting, night }: { mode: TransportId; west:
       <span className="lj-letter-pin" />
     </div>
   )
+}
+
+function ViewIcon({ kind }: { kind: 'whole' | 'follow' | 'origin' | 'destination' }) {
+  const d = kind === 'whole' ? 'M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20'
+    : kind === 'follow' ? 'M4 12 20 5l-4 15-5-6zm7 2 9-9'
+    : kind === 'origin' ? 'M3 20h18M5 20V9l7-5 7 5v11M9.5 20v-4h5v4'
+    : 'M6 21V4m0 0h11l-2.5 4L17 12H6'
+  return <svg className="lj-view-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
 }
 
 function CompassRose({ ref }: { ref?: Ref<SVGSVGElement> }) {
