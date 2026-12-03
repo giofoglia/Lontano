@@ -1,10 +1,12 @@
-// Journey planning: real roads (OSRM routers), verified sea lanes and harbour approaches, geodesics for wings.
+// Journey planning: real roads (OSRM routers), the railway main lines, verified sea lanes and harbour approaches,
+// geodesics for wings.
 import type { Journey, JourneyLeg, Place, TransportId } from '../types'
 import { CITIES, cityToPlace, nearestCity } from './cities'
 import { curvedLine, decodePolyline, gcArc, haversineKm, polylineKm, simplify, simplifyTo, unwrap, type LonLat } from './geo'
 import { sameLandmass } from './land'
 import { PORTS, portName, type Port } from './ports'
 import { harbourOf, loadSea, seaDistanceKm, seaPath, seaReady, type Harbour } from './seaGraph'
+import { loadRail, railRoute } from './railGraph'
 import { SPEED_KM_PER_DAY } from './transports'
 import { getLang, t } from '../lib/i18n'
 
@@ -29,8 +31,17 @@ const MAX_LAND_POINTS = 2600
 /** Extra reluctance to haul mail overland to a far harbour (as if it cost this many km/day on top). */
 const PORT_HAUL_KM_PER_DAY = 350
 
-/** Where the line of a leg came from: a road router, a real ferry line, the verified sea lanes, a geodesic, or (last resort) drawn by hand. */
-export type LegSource = RouterId | 'ferry' | 'lanes' | 'geodesic' | 'drawn'
+/** Railway mail over this short a stretch goes by road (and a coach takes it to and from the station). */
+const RAIL_MIN_KM = 12
+/** A railway route this much longer than the crow flies is not a sensible way: the mail takes the road. */
+const RAIL_MAX_DETOUR = 2.5
+
+/**
+ * Where the line of a leg came from: a road router, a real ferry line, the verified sea lanes, the railway
+ * lines, a geodesic, or (last resort) drawn by hand. `norail-…`: a railway mail leg that had to go by road
+ * (no line near either end, or the lines near the two ends do not meet), with the road's own source.
+ */
+export type LegSource = RouterId | 'ferry' | 'lanes' | 'rail' | 'geodesic' | 'drawn' | `norail-${RouterId | 'drawn'}`
 const sources = new WeakMap<JourneyLeg, LegSource>()
 /** Diagnostics: how the line of a planned leg was obtained. */
 export const legSource = (leg: JourneyLeg): LegSource | undefined => sources.get(leg)
@@ -195,6 +206,11 @@ async function landingPlace(p: LonLat, not?: string): Promise<Place> {
   let best: Port | null = null, bd = 6
   for (const port of PORTS) { const d = haversineKm(p, ll(port)); if (d < bd && portName(port) !== not) { bd = d; best = port } }
   if (best) return { name: portName(best), lon: p[0], lat: p[1] }
+  return reverseName(p, not)
+}
+
+/** Name for a point: a known city within 6 km, else Photon reverse geocoding (once), else a city within 80 km, else coordinates. */
+async function reverseName(p: LonLat, not?: string): Promise<Place> {
   const near = nearestCity(p[0], p[1], 6)
   if (near && cityToPlace(near.city).name !== not) return { ...cityToPlace(near.city), lon: p[0], lat: p[1] }
   for (const lang of getLang() === 'en' ? ['&lang=en'] : ['&lang=' + getLang(), '']) {
@@ -250,6 +266,90 @@ async function landLegs(from: Place, to: Place, land: LandMode, sea: SeaMode, qF
   if (r.ok) return roadLegs(r, from, to, land, sea)
   if (r.reason === 'noroute') return null
   return [fallbackLandLeg(from, to, land)]
+}
+
+// ── Rail ────────────────────────────────────────────────────────────────────
+
+/**
+ * The station where the mail boards or leaves the train: "Station at X", X being the known city the station
+ * lies in, else the place itself when the line passes close by, else a known city a little further off, else
+ * whatever the reverse geocoder calls the spot.
+ */
+async function stationPlace(p: LonLat, town: Place): Promise<Place> {
+  const near = nearestCity(p[0], p[1], 12)
+  let name: string
+  if (near) name = cityToPlace(near.city).name
+  else if (haversineKm(p, ll(town)) < 10) name = town.name
+  else {
+    const far = nearestCity(p[0], p[1], 25)
+    name = far ? cityToPlace(far.city).name : (await reverseName(p)).name
+  }
+  return { name: t('journey.place.stationOf', { name }), lon: p[0], lat: p[1] }
+}
+
+/**
+ * Road legs to or from a station, by coach; a place right beside the line needs none. Like the streets to a
+ * quay, a route that boards a ferry or wanders far is suspect: another router is asked (dry-shod).
+ */
+async function stationRoad(from: Place, to: Place, sea: SeaMode, qFrom?: LonLat, qTo?: LonLat): Promise<JourneyLeg[]> {
+  if (haversineKm(ll(from), ll(to)) < 0.4) return []
+  return (await landLegs(from, to, 'coach', sea, qFrom, qTo, true)) ?? [fallbackLandLeg(from, to, 'coach')]
+}
+
+/**
+ * The railway mail between two places on land: by coach to the nearest station on a line that reaches the other
+ * end, by train along the rails, by coach from the station. Null when the rails cannot do it (no line near
+ * either end, lines that do not meet, a stretch too short or a railway detour too long).
+ * `qFrom`/`qTo`: the point to look for the line from instead of the place (the quay beside a dock).
+ */
+async function railLegs(from: Place, to: Place, sea: SeaMode, qFrom?: LonLat, qTo?: LonLat): Promise<JourneyLeg[] | null> {
+  const a = qFrom ?? ll(from), b = qTo ?? ll(to)
+  const gc = haversineKm(a, b)
+  if (gc < RAIL_MIN_KM) return null
+  try { await loadRail() } catch { return null }
+  const r = railRoute(a, b)
+  if (typeof r === 'string' || r.km < RAIL_MIN_KM / 2 || r.km > gc * RAIL_MAX_DETOUR + 30) return null
+  const [sa, sb] = await Promise.all([stationPlace(r.board, from), stationPlace(r.alight, to)])
+  // two stations of the same town: not a journey for a train
+  if (sa.name === sb.name) return null
+  const [la, lb] = await Promise.all([stationRoad(from, sa, sea, qFrom), stationRoad(sb, to, sea, undefined, qTo)])
+  // beside the line: the train leg starts (ends) at the place itself
+  const coords = r.coords.slice()
+  if (!la.length) coords.unshift(ll(from))
+  if (!lb.length) coords.push(ll(to))
+  const train = mkLeg('train', la.length ? sa : from, lb.length ? sb : to, coords, 'rail')
+  return [...la, train, ...lb]
+}
+
+/** Marks railway mail legs that had to take the road (diagnostics). */
+function noRail(legs: JourneyLeg[]): JourneyLeg[] {
+  for (const l of legs) {
+    const s = sources.get(l)
+    if (l.mode === 'train' && s && s in ROUTERS) sources.set(l, `norail-${s as RouterId}`)
+    else if (l.mode === 'train' && s === 'drawn') sources.set(l, 'norail-drawn')
+  }
+  return legs
+}
+
+/**
+ * Land legs of the railway mail: by rail where the lines allow, else by road as before (marked `norail-…`).
+ * A short connecting stretch (a town to its own quay) goes by coach. Null when no road connects the two either.
+ */
+async function trainLand(from: Place, to: Place, sea: SeaMode, qFrom?: LonLat, qTo?: LonLat, dryShod = false): Promise<JourneyLeg[] | null> {
+  if (haversineKm(ll(from), ll(to)) < RAIL_MIN_KM) return landLegs(from, to, 'coach', sea, qFrom, qTo, dryShod)
+  const byRail = await railLegs(from, to, sea, qFrom, qTo)
+  if (byRail) return byRail
+  const legs = await landLegs(from, to, 'train', sea, qFrom, qTo, dryShod)
+  return legs && noRail(legs)
+}
+
+/** The road legs of a railway mail journey (roads and ferries), each land stretch put on the rails where possible. */
+async function railify(legs: JourneyLeg[], sea: SeaMode): Promise<JourneyLeg[]> {
+  const out = await Promise.all(legs.map(async l => {
+    if (l.mode !== 'train') return [l]
+    return (await railLegs(l.from, l.to, sea)) ?? noRail([l])
+  }))
+  return out.flat()
 }
 
 // ── Sea ─────────────────────────────────────────────────────────────────────
@@ -332,8 +432,8 @@ async function seaJourney(from: Place, to: Place, land: LandMode, sea: SeaMode, 
     attempt++
     const pa = dockPlace(pair.a, ha, from, pair.ownA), pb = dockPlace(pair.b, hb, to, pair.ownB)
     const [la, lb] = await Promise.all([
-      landLegs(from, pa, land, sea, undefined, ha.quay, pair.ownA),
-      landLegs(pb, to, land, sea, hb.quay, undefined, pair.ownB),
+      land === 'train' ? trainLand(from, pa, sea, undefined, ha.quay, pair.ownA) : landLegs(from, pa, land, sea, undefined, ha.quay, pair.ownA),
+      land === 'train' ? trainLand(pb, to, sea, hb.quay, undefined, pair.ownB) : landLegs(pb, to, land, sea, hb.quay, undefined, pair.ownB),
     ])
     const seaLeg = mkLeg(sea, pa, pb, unwrap(course), 'lanes')
     // in the harbour town itself a missing road is only a few streets: draw them rather than look for another port
@@ -448,6 +548,12 @@ export async function planJourney(from: Place, to: Place, transport: TransportId
     }
   }
 
+  // the railway mail runs on the rails when a line serves both ends
+  if (transport === 'train') {
+    const byRail = await railLegs(from, to, sea)
+    if (byRail) return finish(byRail)
+  }
+
   const byRoad = await road(a, b, land)
   if (byRoad.ok) {
     // is the road absurdly longer than taking a ship?
@@ -458,10 +564,12 @@ export async function planJourney(from: Place, to: Place, transport: TransportId
         if (alt && byRoad.km > 2 * alt.km && byRoad.km - alt.km > 300) return finish(await seaJourney(from, to, land, sea, true))
       } catch { /* keep the road */ }
     }
-    return finish(await roadLegs(byRoad, from, to, land, sea))
+    // by road and ferry; for the railway mail, every land stretch by rail where the lines allow
+    const legs = await roadLegs(byRoad, from, to, land, sea)
+    return finish(transport === 'train' ? await railify(legs, sea) : legs)
   }
   if (byRoad.reason === 'noroute' || !sameLandmass(from, to)) {
     try { return finish(await seaJourney(from, to, land, sea, true)) } catch { /* fall through */ }
   }
-  return finish([fallbackLandLeg(from, to, land)])
+  return finish(transport === 'train' ? noRail([fallbackLandLeg(from, to, land)]) : [fallbackLandLeg(from, to, land)])
 }

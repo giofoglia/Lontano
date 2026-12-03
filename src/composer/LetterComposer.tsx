@@ -8,9 +8,9 @@ import { MARGIN_BOTTOM, PAGE_H, PAGE_STEP, hash, quantizeHeight, uid } from './g
 import { CUSTOM_PAPER_DEFAULT, PAPERS, PAPER_FAMILIES, PaperSheet, PaperThumb, paperBaseId, paperIdFor, resolvePaper } from './papers'
 import { INKS } from './inks'
 import { FONTS } from './fonts'
-import { STAMPS } from './stamps'
-import { WAX_COLORS } from './seals'
-import { KeepsakeArt, keepsakeById } from './keepsakes'
+import { STAMPS, Stamp, stampById, stampsBySeries } from './stamps'
+import { SEAL_EMBLEMS, WAX_COLORS, WaxSeal, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealEmblem } from './seals'
+import { KEEPSAKES, KeepsakeArt, keepsakeById, keepsakesByGroup } from './keepsakes'
 import { KeepsakePicker, SealPicker, StampPicker } from './catalog/pickers'
 import { ENVELOPE_STYLES, ENVELOPE_FAMILIES, EnvelopeArt } from './envelopes'
 import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
@@ -22,12 +22,31 @@ import { fileToPhoto, sepiaPhoto } from './photo'
 import { SealingStep } from './sealing/SealingStep'
 import { PenTray, usePenPrefs } from './pens'
 import type { ToolId } from './pens'
-import { BlotRun, DeskClutter, DeskShelf, STEPS } from './desk/Desk'
+import { DeskClutter, DeskShelf, STEPS } from './desk/Desk'
 import type { StepId } from './desk/Desk'
 import { useDeskTextures } from './desk/textures'
 
 export const MAX_ATTACHMENTS = 4
 const FONT_MIN = 18, FONT_MAX = 36
+
+// ---------- the first row of each step: a few good choices; the whole catalogue is one tap away ----------
+const pickIds = <T extends { id: string }>(all: T[], ids: string[]) => ids.map(i => all.find(x => x.id === i)).filter((x): x is T => !!x)
+/** keep the current choice in sight: if it is not in the row, it takes the first place */
+const withCurrent = <T extends { id: string }>(row: T[], current: T | undefined) =>
+  !current || row.some(x => x.id === current.id) ? row : [current, ...row.slice(0, -1)]
+const firstOfEach = <G, T>(groups: G[], items: (g: G) => T[], n: number) => groups.map(g => items(g)[0]).filter(Boolean).slice(0, n)
+const CURATED_PAPERS = pickIds(PAPERS, ['cream-laid', 'white-wove', 'azure-laid', 'rose', 'deckle', 'floral', 'parchment', 'airmail'])
+const CURATED_FONTS = pickIds(FONTS, ['belle', 'pinyon', 'dancing', 'homemade', 'caveat', 'elite'])
+const CURATED_INKS = pickIds(INKS, ['irongall', 'sepia', 'prussian', 'royal', 'oxblood', 'violet', 'forest', 'peacock'])
+const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest', 'navy', 'violet', 'black', 'ivory'])
+const CURATED_ENVS = firstOfEach(ENVELOPE_FAMILIES, f => ENVELOPE_STYLES.filter(e => e.family === f.id), 6)
+const CURATED_STAMPS = firstOfEach(stampsBySeries(), g => g.stamps, 8)
+const CURATED_EMBLEMS = firstOfEach(sealEmblemsByGroup(), g => g.emblems, 6)
+const CURATED_KEEPS = (() => {
+  const groups = keepsakesByGroup()
+  const row = firstOfEach(groups, g => g.keepsakes, 6)
+  return row.length < 6 && groups[0]?.keepsakes[1] ? [...row, groups[0].keepsakes[1]] : row
+})()
 
 export function defaultDesign(sender: User): LetterDesign {
   return {
@@ -60,7 +79,6 @@ export interface LetterComposerProps {
   onCancel: () => void
 }
 
-const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const countWords = (s: string) => { const m = s.trim().match(/\S+/g); return m ? m.length : 0 }
 const LAST = STEPS.length - 1
 const POST = STEPS.indexOf('post')
@@ -174,6 +192,22 @@ function DeskSheet({ design, update, drawing, tool, size, extraH, drawRef, onDra
   )
 }
 
+/** "See all …": the full catalogue in place of the first row, and back. */
+function SeeAll({ open, onToggle, label, row, children }: { open: boolean; onToggle: () => void; label: string; row: ReactNode; children: ReactNode }) {
+  const t = useT()
+  return open ? (
+    <>
+      <button type="button" className="lc-more is-open" aria-expanded="true" onClick={onToggle}><span aria-hidden="true">{'‹\u00a0'}</span>{t('composer.flow.fewer')}</button>
+      <div className="lc-all">{children}</div>
+    </>
+  ) : (
+    <>
+      {row}
+      <button type="button" className="lc-more" aria-expanded="false" onClick={onToggle}>{label}<span aria-hidden="true">{'\u00a0›'}</span></button>
+    </>
+  )
+}
+
 // ---------- the composer proper ----------
 function Composer({ sender, recipient, initial, onDone, onCancel, draft }: LetterComposerProps & { draft: Draft | null }) {
   const t = useT()
@@ -190,6 +224,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const [step, setStep] = useState(progress.step)
   const [maxReached, setMaxReached] = useState(progress.max)
   const [mode, setMode] = useState<'type' | 'draw'>('type')
+  const [all, setAll] = useState(false)
   const pen = usePenPrefs()
   const [erasing, setErasing] = useState(false)
   const tool: ToolId | 'eraser' = erasing ? 'eraser' : pen.tool
@@ -200,24 +235,29 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const [photoError, setPhotoError] = useState(false)
   const [lit, setLitState] = useState(() => store.get<boolean>(LIT_KEY) ?? true)
   const setLit = (v: boolean) => { setLitState(v); store.set(LIT_KEY, v) }
-  const [blots, setBlots] = useState(0)
-  const [blotting, setBlotting] = useState(false)
-  const blotTimer = useRef(0)
-  useEffect(() => () => clearTimeout(blotTimer.current), [])
   const tex = useDeskTextures()
   const drawRef = useRef<DrawingHandle | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
+  const footRef = useRef<HTMLElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
   const panelHead = useRef<HTMLHeadingElement>(null)
   const latest = useRef({ design, originals, sepia })
   latest.current = { design, originals, sepia }
   const done = useRef(false)
   // the last step: true once the sealing ceremony has run and the wax has set
   const [sealed, setSealed] = useState(false)
-  const reviewActions = useRef<HTMLDivElement>(null)
-  const onSealed = useCallback(() => {
-    setSealed(true)
-    window.setTimeout(() => reviewActions.current?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }), 1100)
+  const onSealed = useCallback(() => setSealed(true), [])
+
+  // the bar of Back and Next: its height keeps the phone's sheet of choices just above it
+  useLayoutEffect(() => {
+    const f = footRef.current, r = topRef.current
+    if (!f || !r) return
+    const set = () => r.style.setProperty('--lc-foot', f.offsetHeight + 'px')
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(f)
+    return () => ro.disconnect()
   }, [])
 
   const update = useCallback((fn: (d: LetterDesign) => LetterDesign) => {
@@ -247,22 +287,18 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     setStep(n)
     setMaxReached(m => Math.max(m, n))
     setSealed(false)
+    setAll(false)
     if (STEPS[n] !== 'write') { setMode('type'); setErasing(false) }
     requestAnimationFrame(() => {
       const el = topRef.current
       if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
+      panelRef.current?.scrollTo({ top: 0 })
       if (focus) panelHead.current?.focus({ preventScroll: true })
     })
   }
-  const goId = (id: StepId, opts?: { draw?: boolean }) => {
-    go(STEPS.indexOf(id), false)
-    if (opts?.draw) setMode('draw')
-  }
-  const blot = () => {
-    setBlots(n => n + 1)
-    setBlotting(true)
-    clearTimeout(blotTimer.current)
-    blotTimer.current = window.setTimeout(() => setBlotting(false), 1900)
+  const toggleAll = () => {
+    setAll(a => !a)
+    requestAnimationFrame(() => panelRef.current?.scrollTo({ top: 0 }))
   }
 
   // attachments
@@ -309,6 +345,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
 
   const m = useTextMetrics(design)
   const words = countWords(design.text)
+  const wordCount = t(words === 1 ? 'composer.words.one' : 'composer.words', { n: words })
   const isEmpty = words === 0 && !design.drawing && atts.length === 0
   const id = STEPS[step]
   const customPaper = design.customPaper ?? CUSTOM_PAPER_DEFAULT
@@ -318,28 +355,65 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const label = (s: StepId) => t('composer.step.' + s)
   const onSheet = step <= STEPS.indexOf('enclose')
   const drawing = id === 'write' && mode === 'draw'
+  const optional = id === 'enclose'
 
   // ---------- the choices of each step ----------
+  const paperSwatch = (p: typeof PAPERS[number]) => (
+    <Swatch key={p.id} named selected={paperBaseId(design.paperId) === p.id} label={t(p.nameKey)} onClick={() => patch({ paperId: paperIdFor(p, sender.name) })}><PaperThumb paper={p} /></Swatch>
+  )
+  const customSwatch = (
+    <Swatch key="custom" named selected={design.paperId === 'custom'} label={t('composer.paper.custom')} onClick={() => patch({ paperId: 'custom', customPaper })}>
+      <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} />
+    </Swatch>
+  )
+  const fontSwatch = (f: typeof FONTS[number]) => (
+    <Swatch key={f.id} selected={design.fontId === f.id} label={`${f.name} (${t(f.kindKey)})`} onClick={() => patch({ fontId: f.id })} className="lc-fontcard">
+      <span className="lc-fontcard-sample" style={{ fontFamily: f.family, fontSize: 21 * f.scale }}>{t('composer.font.sample')}</span>
+      <span className="lc-swatch-name">{f.name}</span>
+    </Swatch>
+  )
+  const inkSwatch = (i: typeof INKS[number]) => (
+    <Swatch key={i.id} named selected={design.inkColor.toLowerCase() === i.color} label={t(i.nameKey)} onClick={() => patch({ inkColor: i.color })}><InkBottle color={i.color} /></Swatch>
+  )
+  const envSwatch = (s: typeof ENVELOPE_STYLES[number]) => (
+    <Swatch key={s.id} named selected={design.envelope.styleId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
+      <span className="lc-envthumb"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={142} /></span>
+    </Swatch>
+  )
+  const keepSwatch = (k: typeof KEEPSAKES[number]) => (
+    <Swatch key={k.id} named label={t(k.nameKey)} onClick={() => addKeepsake(k.id)} disabled={full}><KeepsakeArt id={k.id} width={44} /></Swatch>
+  )
+  const emblemId = parseSealEmblem(design.envelope.sealEmblem).emblem
+  const curPaper = PAPERS.find(p => p.id === paperBaseId(design.paperId))
+  const curFont = FONTS.find(f => f.id === design.fontId)
+  const curInk = INKS.find(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
+  const curEnv = ENVELOPE_STYLES.find(e => e.id === design.envelope.styleId)
+  const curStamp = stampById(design.envelope.stampId)
+  const curEmblem = SEAL_EMBLEMS.find(e => e.id === emblemId)
+  const curWax = WAX_COLORS.find(w => w.color.toLowerCase() === design.envelope.sealColor.toLowerCase())
+
+  const fontSize = (
+    <div className="lc-field lc-range">
+      <label htmlFor={sealUid + 'fs'}>{t('composer.font.size')}</label>
+      <span className="lc-range-a" aria-hidden="true" style={{ fontFamily: m.family }}>a</span>
+      <input id={sealUid + 'fs'} type="range" min={FONT_MIN} max={FONT_MAX} step={1} value={design.fontSize} onChange={e => patch({ fontSize: Number(e.target.value) })} />
+      <span className="lc-range-A" aria-hidden="true" style={{ fontFamily: m.family }}>A</span>
+    </div>
+  )
+
   const choices: Record<StepId, ReactNode> = {
     paper: (
-      <>
+      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.paper', { n: PAPERS.length })}
+        row={<div className="lc-grid is-papers lc-row">{design.paperId === 'custom' ? [customSwatch, ...CURATED_PAPERS.slice(0, -1).map(paperSwatch)] : withCurrent(CURATED_PAPERS, curPaper).map(paperSwatch)}</div>}>
         {PAPER_FAMILIES.map(fam => (
           <div key={fam.id} className="lc-family">
             <h4 className="lc-family-title">{t(fam.nameKey)}</h4>
-            <div className="lc-grid is-papers">
-              {PAPERS.filter(p => p.family === fam.id).map(p => (
-                <Swatch key={p.id} named selected={paperBaseId(design.paperId) === p.id} label={t(p.nameKey)} onClick={() => patch({ paperId: paperIdFor(p, sender.name) })}><PaperThumb paper={p} /></Swatch>
-              ))}
-            </div>
+            <div className="lc-grid is-papers">{PAPERS.filter(p => p.family === fam.id).map(paperSwatch)}</div>
           </div>
         ))}
         <div className="lc-family">
           <h4 className="lc-family-title">{t('composer.paperfam.custom')}</h4>
-          <div className="lc-grid is-papers">
-            <Swatch named selected={design.paperId === 'custom'} label={t('composer.paper.custom')} onClick={() => patch({ paperId: 'custom', customPaper })}>
-              <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} />
-            </Swatch>
-          </div>
+          <div className="lc-grid is-papers">{customSwatch}</div>
           {design.paperId === 'custom' && (
             <div className="lc-custom">
               <div className="lc-field">
@@ -360,127 +434,166 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
             </div>
           )}
         </div>
-      </>
+      </SeeAll>
     ),
     hand: (
       <>
-        <div className="lc-grid is-fonts">
-          {FONTS.map(f => (
-            <Swatch key={f.id} selected={design.fontId === f.id} label={`${f.name} (${t(f.kindKey)})`} onClick={() => patch({ fontId: f.id })} className="lc-fontcard">
-              <span className="lc-fontcard-sample" style={{ fontFamily: f.family, fontSize: 21 * f.scale }}>{t('composer.font.sample')}</span>
-              <span className="lc-swatch-name">{f.name}</span>
-            </Swatch>
-          ))}
-        </div>
-        <div className="lc-field lc-range">
-          <label htmlFor={sealUid + 'fs'}>{t('composer.font.size')}</label>
-          <span className="lc-range-a" aria-hidden="true" style={{ fontFamily: m.family }}>a</span>
-          <input id={sealUid + 'fs'} type="range" min={FONT_MIN} max={FONT_MAX} step={1} value={design.fontSize} onChange={e => patch({ fontSize: Number(e.target.value) })} />
-          <span className="lc-range-A" aria-hidden="true" style={{ fontFamily: m.family }}>A</span>
-        </div>
+        <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.hand', { n: FONTS.length })}
+          row={<div className="lc-grid is-fonts lc-row">{withCurrent(CURATED_FONTS, curFont).map(fontSwatch)}</div>}>
+          <div className="lc-grid is-fonts">{FONTS.map(fontSwatch)}</div>
+        </SeeAll>
+        {fontSize}
       </>
     ),
     ink: (
-      <div className="lc-grid is-inks">
-        {INKS.map(i => (
-          <Swatch key={i.id} named selected={design.inkColor.toLowerCase() === i.color} label={t(i.nameKey)} onClick={() => patch({ inkColor: i.color })}><InkBottle color={i.color} /></Swatch>
-        ))}
-        <label className={'lc-swatch lc-inkmix' + (isInkCustom ? ' is-selected' : '')}>
-          <InkBottle color={design.inkColor} />
-          <input type="color" value={design.inkColor} onChange={e => patch({ inkColor: e.target.value })} aria-label={t('composer.ink.custom')} />
-          <span className="lc-swatch-name">{t('composer.ink.custom')}</span>
-        </label>
-      </div>
+      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.ink', { n: INKS.length })}
+        row={<div className="lc-grid is-inks lc-row">{withCurrent(CURATED_INKS, curInk).map(inkSwatch)}</div>}>
+        <div className="lc-grid is-inks">
+          {INKS.map(inkSwatch)}
+          <label className={'lc-swatch lc-inkmix' + (isInkCustom ? ' is-selected' : '')}>
+            <InkBottle color={design.inkColor} />
+            <input type="color" value={design.inkColor} onChange={e => patch({ inkColor: e.target.value })} aria-label={t('composer.ink.custom')} />
+            <span className="lc-swatch-name">{t('composer.ink.custom')}</span>
+          </label>
+        </div>
+      </SeeAll>
     ),
     write: (
       <>
-        <p className="lc-hint">{t('composer.write.typeHint')}</p>
-        <p className="lc-hint">{t('composer.write.byHand')}</p>
-        <p className="lc-count">{t(words === 1 ? 'composer.words.one' : 'composer.words', { n: words })}</p>
+        <p className="lc-count">{wordCount}</p>
+        <div className="lc-optional">
+          <h4 className="lc-family-title">{t('composer.flow.handwriting')} <span className="lc-opt">{t('composer.flow.optional')}</span></h4>
+          <p className="lc-hint">{t('composer.flow.handwriting.help')}</p>
+          <div className="lc-seg" role="group" aria-label={t('composer.mode')}>
+            <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
+            <button type="button" aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>{Icon.pen}<span>{t('composer.mode.draw')}</span></button>
+          </div>
+        </div>
       </>
     ),
     enclose: (
       <>
-        <p className={'lc-hint' + (full ? ' is-error' : '')}>{full ? t('composer.att.full', { n: MAX_ATTACHMENTS }) : t('composer.att.hint', { n: MAX_ATTACHMENTS })} ({atts.length}/{MAX_ATTACHMENTS})</p>
-        <KeepsakePicker onPick={addKeepsake} disabled={full} />
         <input ref={fileRef} type="file" accept="image/*" className="lc-visually-hidden" onChange={onFile} tabIndex={-1} aria-hidden="true" />
         <button type="button" className="lc-btn is-quiet lc-addphoto" disabled={full || busy} onClick={() => fileRef.current?.click()}>
           {busy ? t('composer.att.developing') : t('composer.att.addPhoto')}
         </button>
         {photoError && <p className="lc-hint is-error" role="alert">{t('composer.att.photoError')}</p>}
-        <h4 className="lc-family-title">{t('composer.enclose.laid')}</h4>
-        {atts.length === 0 ? <p className="lc-hint">{t('composer.enclose.none')}</p> : (
-          <ul className="lc-attlist">
-            {atts.map(a => {
-              const name = a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')
-              return (
-                <li key={a.id}>
-                  <span className="lc-attlist-thumb">{a.kind === 'photo' ? <img src={a.src} alt="" /> : <KeepsakeArt id={a.src} width={30} />}</span>
-                  <span className="lc-attlist-main">
-                    <span className="lc-attlist-name">{name}</span>
-                    <input type="text" value={a.caption ?? ''} maxLength={60} placeholder={t('composer.att.caption')} aria-label={t('composer.att.captionFor', { what: name })}
-                      onChange={e => patchAtt(a.id, { caption: e.target.value || undefined })} />
-                    {a.kind === 'photo' && (
-                      <label className="lc-check"><input type="checkbox" checked={!!sepia[a.id]} onChange={() => toggleSepia(a)} /> {t('composer.att.sepia')}</label>
-                    )}
-                  </span>
-                  <button type="button" className="lc-iconbtn" onClick={() => removeAtt(a.id)} aria-label={t('composer.att.remove', { what: name })} title={t('composer.att.remove', { what: name })}>{Icon.clear}</button>
-                </li>
-              )
-            })}
-          </ul>
+        {full && <p className="lc-hint is-error">{t('composer.att.full', { n: MAX_ATTACHMENTS })}</p>}
+        <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.enclose', { n: KEEPSAKES.length })}
+          row={<div className="lc-grid is-keeps lc-row">{CURATED_KEEPS.map(keepSwatch)}</div>}>
+          <KeepsakePicker onPick={addKeepsake} disabled={full} />
+        </SeeAll>
+        {atts.length > 0 && (
+          <>
+            <h4 className="lc-family-title">{t('composer.enclose.laid')} ({atts.length}/{MAX_ATTACHMENTS})</h4>
+            <ul className="lc-attlist">
+              {atts.map(a => {
+                const name = a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')
+                return (
+                  <li key={a.id}>
+                    <span className="lc-attlist-thumb">{a.kind === 'photo' ? <img src={a.src} alt="" /> : <KeepsakeArt id={a.src} width={30} />}</span>
+                    <span className="lc-attlist-main">
+                      <span className="lc-attlist-name">{name}</span>
+                      <input type="text" value={a.caption ?? ''} maxLength={60} placeholder={t('composer.att.caption')} aria-label={t('composer.att.captionFor', { what: name })}
+                        onChange={e => patchAtt(a.id, { caption: e.target.value || undefined })} />
+                      {a.kind === 'photo' && (
+                        <label className="lc-check"><input type="checkbox" checked={!!sepia[a.id]} onChange={() => toggleSepia(a)} /> {t('composer.att.sepia')}</label>
+                      )}
+                    </span>
+                    <button type="button" className="lc-iconbtn" onClick={() => removeAtt(a.id)} aria-label={t('composer.att.remove', { what: name })} title={t('composer.att.remove', { what: name })}>{Icon.clear}</button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
         )}
       </>
     ),
     envelope: (
-      <>
+      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.envelope', { n: ENVELOPE_STYLES.length })}
+        row={<div className="lc-grid is-envs lc-row">{withCurrent(CURATED_ENVS, curEnv).map(envSwatch)}</div>}>
         {ENVELOPE_FAMILIES.map(fam => (
           <div key={fam.id} className="lc-family">
             <h4 className="lc-family-title">{t(fam.nameKey)}</h4>
-            <div className="lc-grid is-envs">
-              {ENVELOPE_STYLES.filter(s => s.family === fam.id).map(s => (
-                <Swatch key={s.id} named selected={design.envelope.styleId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
-                  <span className="lc-envthumb"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={142} /></span>
-                </Swatch>
-              ))}
-            </div>
+            <div className="lc-grid is-envs">{ENVELOPE_STYLES.filter(s => s.family === fam.id).map(envSwatch)}</div>
           </div>
         ))}
         <div className="lc-field">
           <label className="lc-color-well"><input type="color" value={design.envelope.color} onChange={e => patchEnv({ color: e.target.value })} /><span>{t('composer.env.color')}</span></label>
         </div>
+      </SeeAll>
+    ),
+    stamp: (
+      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.stamp', { n: STAMPS.length })}
+        row={<div className="lc-grid is-stamps lk-stamps lc-row">{withCurrent(CURATED_STAMPS, curStamp).map(s => (
+          <Swatch key={s.id} selected={design.envelope.stampId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ stampId: s.id })} className={s.w > 64 ? 'is-wide' : undefined}>
+            <Stamp id={s.id} width={s.w > 64 ? 50 : 46} flat />
+          </Swatch>
+        ))}</div>}>
+        <StampPicker value={design.envelope.stampId} onChange={sid => patchEnv({ stampId: sid })} />
+      </SeeAll>
+    ),
+    seal: (
+      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.seal', { n: SEAL_EMBLEMS.length })}
+        row={<>
+          <h4 className="lc-family-title">{t('composer.flow.seal.wax')}</h4>
+          <div className="lc-grid is-wax lc-row">{withCurrent(CURATED_WAX, curWax).map(w => (
+            <Swatch key={w.id} selected={design.envelope.sealColor.toLowerCase() === w.color} label={t(w.nameKey)} onClick={() => patchEnv({ sealColor: w.color })}>
+              <span className="lc-waxstick" style={{ background: waxSwatch(w) }} />
+            </Swatch>
+          ))}</div>
+          <h4 className="lc-family-title">{t('composer.flow.seal.emblem')}</h4>
+          <div className="lc-grid is-seals lc-row">{withCurrent(CURATED_EMBLEMS, curEmblem).map(e => (
+            <Swatch key={e.id} selected={emblemId === e.id} label={t(e.nameKey)} onClick={() => patchEnv({ sealEmblem: withSealEmblem(design.envelope.sealEmblem, e.id) })}>
+              <WaxSeal cheap color={design.envelope.sealColor} emblem={e.id} initial={initialLetter} uid={sealUid + 'q' + e.id} size={46} />
+            </Swatch>
+          ))}</div>
+        </>}>
+        <SealPicker emblem={design.envelope.sealEmblem} color={design.envelope.sealColor} initial={initialLetter} uid={sealUid} onChange={patchEnv} />
+      </SeeAll>
+    ),
+    post: (
+      <>
+        <dl className="lc-summary">
+          <div><dt>{t('composer.review.to')}</dt><dd>{recipient ? `${recipient.name}, ${recipient.place.name}` : '…'}</dd></div>
+          <div><dt>{t('composer.review.from')}</dt><dd>{sender.name}, {sender.place.name}</dd></div>
+          <div><dt>{t('composer.review.letter')}</dt><dd>{wordCount}{design.drawing ? ' · ' + t('composer.review.handwriting') : ''}</dd></div>
+          <div><dt>{t('composer.review.enclosed')}</dt><dd>{atts.length ? atts.map(a => a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')).join(', ') : t('composer.review.nothing')}</dd></div>
+        </dl>
+        {isEmpty && <p className="lc-hint is-error" role="alert">{t('composer.review.empty')}</p>}
+        <p className="lc-hint">{t('composer.review.note')}</p>
       </>
     ),
-    stamp: <StampPicker value={design.envelope.stampId} onChange={sid => patchEnv({ stampId: sid })} />,
-    seal: <SealPicker emblem={design.envelope.sealEmblem} color={design.envelope.sealColor} initial={initialLetter} uid={sealUid} onChange={patchEnv} />,
-    post: null,
   }
+
+  // a quiet shortcut back to an earlier step, under the preview
+  const change = step >= 1 && step <= STEPS.indexOf('enclose') && id !== 'write' ? { to: 'paper' as StepId, key: 'composer.flow.change.paper' }
+    : step > STEPS.indexOf('enclose') ? { to: 'write' as StepId, key: 'composer.flow.change.letter' } : null
+  const under = (
+    <div className="lc-desk-under">
+      {id === 'write'
+        ? <button type="button" className="lc-link is-light" onClick={() => setExtraH(h => h + PAGE_STEP)}>{t('composer.write.morePaper')}</button>
+        : change ? <button type="button" className="lc-link is-light" onClick={() => go(STEPS.indexOf(change.to))}>{t(change.key)}</button> : <span />}
+      <span className="lc-saved" aria-live="polite">{saved ? t('composer.saved') : ''}</span>
+    </div>
+  )
 
   // ---------- what lies on the leather pad ----------
   const sheet = (
     <div className="lc-desk-main">
-      {id === 'write' && (
+      {drawing && (
         <div className="lc-tray" role="toolbar" aria-label={t('composer.tray')}>
-          <div className="lc-seg" role="group" aria-label={t('composer.mode')}>
-            <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
-            <button type="button" aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>{Icon.pen}<span>{t('composer.mode.draw')}</span></button>
-          </div>
-          {mode === 'draw' && (
-            <>
-              <PenTray tool={tool} pen={pen.tool} onTool={x => { if (x === 'eraser') setErasing(true); else { setErasing(false); pen.setTool(x) } }}
-                size={pen.size} onSize={pen.setSize} inkColor={design.inkColor}
-                canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
-                onUndo={() => drawRef.current?.undo()} onRedo={() => drawRef.current?.redo()} onClear={() => drawRef.current?.clear()} />
-            </>
-          )}
-          <span className="lc-tray-count">{t(words === 1 ? 'composer.words.one' : 'composer.words', { n: words })}</span>
+          <PenTray tool={tool} pen={pen.tool} onTool={x => { if (x === 'eraser') setErasing(true); else { setErasing(false); pen.setTool(x) } }}
+            size={pen.size} onSize={pen.setSize} inkColor={design.inkColor}
+            canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
+            onUndo={() => drawRef.current?.undo()} onRedo={() => drawRef.current?.redo()} onClear={() => drawRef.current?.clear()} />
+          <button type="button" className="lc-btn is-quiet lc-tray-done" onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
         </div>
       )}
       {drawing && <p className="lc-desk-note">{t('composer.draw.hint')}</p>}
       <div className="dk-pad">
-        <div className={'lc-desk-sheet' + (blotting ? ' is-blotted' : '')}>
+        <div className="lc-desk-sheet">
           <DeskSheet design={design} update={update} drawing={drawing} tool={tool} size={pen.size} extraH={extraH} drawRef={drawRef} onDrawState={setDrawState} recipient={recipient} />
-          {blotting && !reduced() && <BlotRun key={blots} color={design.inkColor} />}
         </div>
         {atts.length > 0 && (id === 'enclose' || id === 'write') && (
           <ul className="lc-desk-atts" aria-label={t('composer.att.title')}>
@@ -488,10 +601,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
           </ul>
         )}
       </div>
-      <div className="lc-desk-under">
-        <button type="button" className="lc-link is-light" onClick={() => setExtraH(h => h + PAGE_STEP)}>{t('composer.write.morePaper')}</button>
-        <span className="lc-saved" aria-live="polite">{saved ? t('composer.saved') : ''}</span>
-      </div>
+      {under}
     </div>
   )
   const envelopes = (
@@ -512,29 +622,16 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
           )}
         </div>
       </div>
-      <div className="lc-desk-under"><span /><span className="lc-saved" aria-live="polite">{saved ? t('composer.saved') : ''}</span></div>
+      {under}
     </div>
   )
   const post = (
     <div className="lc-desk-main is-review">
       <SealingStep design={design} sender={sender} recipient={recipient} disabled={isEmpty} onSealed={onSealed} />
-      <div className="lc-review-card">
-        <h3>{t('composer.review.title')}</h3>
-        <dl>
-          <div><dt>{t('composer.review.to')}</dt><dd>{recipient ? `${recipient.name}, ${recipient.place.name}` : '…'}</dd></div>
-          <div><dt>{t('composer.review.from')}</dt><dd>{sender.name}, {sender.place.name}</dd></div>
-          <div><dt>{t('composer.review.letter')}</dt><dd>{t(words === 1 ? 'composer.words.one' : 'composer.words', { n: words })}{design.drawing ? ' · ' + t('composer.review.handwriting') : ''}</dd></div>
-          <div><dt>{t('composer.review.enclosed')}</dt><dd>{atts.length ? atts.map(a => a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')).join(', ') : t('composer.review.nothing')}</dd></div>
-        </dl>
-        {isEmpty && <p className="lc-hint is-error" role="alert">{t('composer.review.empty')}</p>}
-        <p className="lc-hint">{t('composer.review.note')}</p>
-        <div className="lc-review-actions" ref={reviewActions}>
-          <button type="button" className="lc-btn is-quiet" onClick={() => go(STEPS.indexOf('write'))}>{t('composer.review.back')}</button>
-          {sealed && <button type="button" className="lc-btn is-primary" disabled={isEmpty} onClick={finish}>{t('composer.seal3d.post')}</button>}
-        </div>
-      </div>
+      {under}
     </div>
   )
+  const next = step < LAST ? STEPS[step + 1] : null
 
   return (
     <div className="lc-composer dk-root" data-step={id} data-lit={lit ? 'true' : 'false'} ref={topRef} style={tex}>
@@ -547,46 +644,35 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         <button type="button" className="lc-btn is-ghost lc-cancel" onClick={onCancel}>{t('composer.cancel')}</button>
       </header>
 
-      <nav className="lc-progress" aria-label={t('composer.steps')}>
-        <ol>
-          {STEPS.map((s, i) => {
-            const reached = i <= maxReached
-            return (
-              <li key={s} className={(i === step ? 'is-current' : '') + (i < maxReached || (i < step) ? ' is-done' : '')}>
-                <button type="button" className="lc-pstep" aria-current={i === step ? 'step' : undefined} disabled={!reached}
-                  aria-label={`${i + 1}. ${label(s)}${i < maxReached && i !== step ? ', ' + t('composer.progress.done') : ''}`} onClick={() => go(i)}>
-                  <span className="lc-pstep-n" aria-hidden="true">{i < maxReached && i !== step ? Icon.check : i + 1}</span>
-                  <span className="lc-pstep-label" aria-hidden="true">{label(s)}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-        <p className="lc-progress-now" aria-hidden="true">{t('composer.progress', { n: step + 1, total: STEPS.length })} · <b>{label(id)}</b></p>
-      </nav>
-
-      <DeskShelf step={id} onGo={goId} lit={lit} onLit={setLit} inkColor={design.inkColor} paperColor={m.paper.color} envelopeColor={design.envelope.color}
-        waxColor={design.envelope.sealColor} fontFamily={m.family} enclosed={atts.length} blots={blots} onBlot={blot} />
-      <span className="lc-visually-hidden" aria-live="polite">{blotting ? t('composer.desk.blotted') : ''}</span>
+      <DeskShelf step={id} lit={lit} onLit={setLit} inkColor={design.inkColor} paperColor={m.paper.color} envelopeColor={design.envelope.color}
+        waxColor={design.envelope.sealColor} fontFamily={m.family} enclosed={atts.length} />
 
       <div className="lc-desk">
         <DeskClutter />
         {onSheet ? sheet : id === 'post' ? post : envelopes}
-        {id !== 'post' && (
-          <section className="lc-panel" aria-labelledby={sealUid + 'ph'}>
-            <h3 className="lc-panel-head" id={sealUid + 'ph'} ref={panelHead} tabIndex={-1}>
-              <span className="lc-panel-n" aria-hidden="true">{step + 1}</span>{label(id)}
-            </h3>
-            <p className="lc-panel-lead">{t('composer.lead.' + id)}</p>
-            <div className="lc-panel-body">{choices[id]}</div>
-          </section>
-        )}
-        {id === 'post' && <h3 className="lc-visually-hidden" ref={panelHead} tabIndex={-1}>{label(id)}</h3>}
+        <section className="lc-panel" ref={panelRef} aria-labelledby={sealUid + 'ph'}>
+          <h3 className="lc-panel-head" id={sealUid + 'ph'} ref={panelHead} tabIndex={-1}>
+            {t('composer.flow.q.' + id)}
+            {optional && <span className="lc-opt">{t('composer.flow.optional')}</span>}
+          </h3>
+          <p className="lc-panel-lead">{id === 'enclose' ? t('composer.flow.help.enclose', { n: MAX_ATTACHMENTS }) : t('composer.flow.help.' + id)}</p>
+          <div className="lc-panel-body">{choices[id]}</div>
+        </section>
       </div>
 
-      <footer className="lc-foot">
-        {step > 0 ? <button type="button" className="lc-btn is-ghost" onClick={() => go(step - 1)}>‹ <span className="lc-foot-long">{t('composer.back', { step: label(STEPS[step - 1]) })}</span></button> : <span />}
-        {step < LAST && <button type="button" className="lc-btn is-primary" onClick={() => go(step + 1)}>{t('composer.next', { step: label(STEPS[step + 1]) })} ›</button>}
+      <footer className="lc-foot" ref={footRef}>
+        <p className="lc-where">
+          <span className="lc-dots" aria-hidden="true">
+            {STEPS.map((s, i) => <i key={s} className={i === step ? 'is-now' : i < maxReached || i < step ? 'is-done' : ''} />)}
+          </span>
+          <span>{t('composer.progress', { n: step + 1, total: STEPS.length })} · <b>{label(id)}</b></span>
+        </p>
+        {step > 0
+          ? <button type="button" className="lc-btn is-ghost lc-back" onClick={() => go(step - 1)}><span aria-hidden="true">{'‹\u00a0'}</span>{t('composer.flow.back')}</button>
+          : <span className="lc-back" />}
+        {next
+          ? <button type="button" className="lc-btn is-primary lc-next" onClick={() => go(step + 1)}>{t('composer.flow.next.' + next)}<span aria-hidden="true">{'\u00a0›'}</span></button>
+          : <button type="button" className="lc-btn is-primary lc-next" disabled={!sealed || isEmpty} onClick={finish}>{t('composer.flow.post')}</button>}
       </footer>
     </div>
   )

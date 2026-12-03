@@ -31,7 +31,7 @@
 
 /* ---------- the shelf at the back of the desk ---------- */
 .dk-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.dk-shelf { --dk-h: clamp(78px, 9.3vw, 122px); position: relative; max-width: 1240px; margin: .6rem auto 0; padding: 12px clamp(.5rem, 2vw, 1.4rem) 0;
+.dk-shelf { --dk-h: clamp(54px, 5.6vw, 76px); position: relative; max-width: 1240px; margin: .3rem auto 0; padding: 8px clamp(.5rem, 2vw, 1.4rem) 0;
   border-radius: 6px 6px 0 0;
   background:
     linear-gradient(rgba(255,210,150,.16), transparent 3px),
@@ -121,39 +121,19 @@
   .dk-clutter > :nth-child(3) { width: 150px; margin-left: -18px; transform: rotate(64deg); transform-origin: 50% 50%; margin-top: 3.4rem; }
 }
 
-/* ---------- the blotter rolling over the sheet ---------- */
-.dk-blotrun { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; border-radius: 5px; }
-.dk-blotrun-tool { position: absolute; top: 12%; left: 0; width: min(46%, 250px); animation: dk-blotrun 1.7s cubic-bezier(.45,.05,.4,1) forwards; }
-.dk-blotrun-tool .dk-art { width: 100%; height: auto; filter: drop-shadow(8px 12px 9px rgba(0,0,0,.5)); }
-.dk-blotrun-tool .dk-rock { animation: dk-rock-a .85s ease-in-out 2; }
-@keyframes dk-blotrun { 0% { transform: translate(-110%, -10%); opacity: 0; } 12% { opacity: 1; } 50% { transform: translate(60%, 60%); } 88% { opacity: 1; } 100% { transform: translate(240%, 150%); opacity: 0; } }
-.lc-desk-sheet.is-blotted .lc-ink-text, .lc-desk-sheet.is-blotted .lc-draw { animation: dk-dry 1.9s ease-out; }
-@keyframes dk-dry { 0% { filter: saturate(1.5) brightness(.8); } 55% { filter: saturate(1.4) brightness(.82); } 100% { filter: none; } }
+/* ---------- the instruments are scenery: only the candle and the watch answer a touch ---------- */
+.dk-inst.is-still { cursor: default; }
+.dk-inst.is-still:hover { transform: none; filter: none; }
+.dk-inst.is-still.is-current { filter: brightness(1.12); transform: translateY(-2px); transition: transform .4s ease, filter .4s ease; }
 
-/* ---------- phones and small tablets: the instruments move to a compact tray ---------- */
+/* ---------- phones and small tablets: no shelf, the letter takes the room ---------- */
 @media (max-width: 899px) {
-  .dk-shelf { --dk-h: 58px; margin-top: .35rem; padding: 6px 0 0; border-radius: 0; }
-  .dk-row { justify-content: flex-start; gap: 4px; padding: 0 .6rem 9px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
-  .dk-row::-webkit-scrollbar { display: none; }
-  .dk-item { flex: none; scroll-snap-align: center; }
-  .dk-inst { min-width: 52px; min-height: 84px; padding-top: 2px; }
-  .dk-inst:hover { transform: none; }
-  .dk-ledge { height: 30px;
-    background:
-      linear-gradient(rgba(255,214,150,.3), rgba(255,200,130,.08) 10px, rgba(255,230,180,.5) 11px, rgba(20,9,3,.82) 13px, rgba(20,9,3,.82) 30px),
-      var(--dk-wood, linear-gradient(#6a3a1e, #5a3018)) 0 0 / 1024px 768px; }
-  /* tags become small engraved captions under each instrument, always visible */
-  .dk-tag, .dk-item .dk-tag, .dk-item.is-watch .dk-inst.is-open .dk-tag { position: static; order: 2; opacity: 1; transform: none; margin-top: 3px; padding: 0 2px; max-width: 84px; overflow: hidden; text-overflow: ellipsis;
-    font-size: .56rem; letter-spacing: .04em; color: #e6d3a8; background: none; border: 0; box-shadow: none; line-height: 14px; }
-  .dk-inst:hover .dk-tag, .dk-inst:focus-visible .dk-tag, .dk-inst.is-current .dk-tag, .dk-inst.is-open .dk-tag { transform: none; }
-  .dk-inst.is-current .dk-tag { color: #fff; text-decoration: underline; text-decoration-color: #d9b566; text-underline-offset: 2px; }
-  .dk-inst.is-current::before { bottom: 16px; }
-  .dk-pad { padding: 14px; box-shadow: 0 0 0 2px #1d0e06, 0 0 0 3px rgba(255,214,150,.22), inset 0 0 40px rgba(0,0,0,.5), inset 0 3px 7px rgba(0,0,0,.55); }
+  .dk-shelf { display: none; }
+  .dk-pad { padding: 12px; box-shadow: 0 0 0 2px #1d0e06, 0 0 0 3px rgba(255,214,150,.22), inset 0 0 40px rgba(0,0,0,.5), inset 0 3px 7px rgba(0,0,0,.55); }
   .dk-pad::before { inset: 5px; outline: 0; }
   .dk-pad::after { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dk-blotrun { display: none; }
   .dk-smoke path { stroke-dashoffset: 0; opacity: .4; }
   .dk-ember { opacity: 0; }
   .dk-second { display: none; }

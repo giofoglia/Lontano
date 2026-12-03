@@ -50,6 +50,7 @@ registerStrings({
     'journey.place.none': 'No such place in the gazetteer.',
     'journey.place.clear': 'Clear',
     'journey.place.portOf': 'Port of {name}',
+    'journey.place.stationOf': 'Station at {name}',
 
     'journey.map.label': 'Map of the letter’s journey',
     'journey.map.whole': 'Whole journey',
@@ -147,6 +148,7 @@ registerStrings({
     'journey.place.none': 'Nessuna località con questo nome.',
     'journey.place.clear': 'Cancella',
     'journey.place.portOf': 'Porto di {name}',
+    'journey.place.stationOf': 'Stazione di {name}',
 
     'journey.map.label': 'Mappa del viaggio della lettera',
     'journey.map.whole': 'Tutto il viaggio',

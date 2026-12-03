@@ -1,6 +1,5 @@
-// The back shelf of the writing desk with its instruments. Each instrument that does something is a real
-// button: most of them open the step of the letter they belong to, a few are simply alive (candle, watch,
-// blotter, pounce pot).
+// The back shelf of the writing desk. It is scenery, not a menu: the steps are walked with Back and Next.
+// The instrument of the current step glows softly; only the candle and the pocket watch answer a touch.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLang, useT } from '../../lib/i18n'
@@ -17,8 +16,6 @@ export type StepId = typeof STEPS[number]
 
 export interface DeskShelfProps {
   step: StepId
-  /** open a step; `draw` asks the write step for the handwriting tools */
-  onGo: (step: StepId, opts?: { draw?: boolean }) => void
   lit: boolean
   onLit: (lit: boolean) => void
   inkColor: string
@@ -27,23 +24,11 @@ export interface DeskShelfProps {
   waxColor: string
   fontFamily: string
   enclosed: number
-  /** how many times the blotter has been used (it picks up spots of ink) */
-  blots: number
-  onBlot: () => void
 }
 
-function Inst({ id, label, tag, current, pressed, onClick, children, anim }: {
-  id: string; label: string; tag: string; current?: boolean; pressed?: boolean; onClick: () => void; children: ReactNode; anim?: number
-}) {
-  return (
-    <li className={'dk-item is-' + id}>
-      <button type="button" className={'dk-inst' + (current ? ' is-current' : '')} aria-label={label} aria-pressed={pressed} aria-current={current ? 'step' : undefined}
-        data-anim={anim ? (anim % 2 ? 'a' : 'b') : undefined} onClick={onClick}>
-        {children}
-        <span className="dk-tag" aria-hidden="true">{tag}</span>
-      </button>
-    </li>
-  )
+/** An instrument standing on the shelf: a picture, never a button. */
+function Thing({ id, current, children }: { id: string; current?: boolean; children: ReactNode }) {
+  return <li className={'dk-item is-' + id} aria-hidden="true"><span className={'dk-inst is-still' + (current ? ' is-current' : '')}>{children}</span></li>
 }
 
 function Watch() {
@@ -71,36 +56,31 @@ function Watch() {
 
 export function DeskShelf(p: DeskShelfProps) {
   const t = useT()
-  const [sand, setSand] = useState(0)
-  const go = (s: StepId, opts?: { draw?: boolean }) => () => p.onGo(s, opts)
-  const row = useRef<HTMLUListElement>(null)
-  // on a phone the shelf is a scrolling tray: keep the instrument of the current step in sight
-  useEffect(() => {
-    const r = row.current
-    const el = r?.querySelector<HTMLElement>('.dk-inst.is-current')
-    if (!r || !el || r.scrollWidth <= r.clientWidth) return
-    const a = el.getBoundingClientRect(), b = r.getBoundingClientRect()
-    if (a.left < b.left || a.right > b.right) r.scrollTo({ left: r.scrollLeft + a.left - b.left - (b.width - a.width) / 2 })
-  }, [p.step])
+  const s = p.step
   return (
-    <nav className="dk-shelf" aria-label={t('composer.desk.shelf')}>
+    <div className="dk-shelf">
       <DeskDefs />
-      <ul className="dk-row" ref={row}>
-        <Inst id="candle" label={t(p.lit ? 'composer.desk.candle.snuff' : 'composer.desk.candle.light')} tag={t('composer.desk.candle')} pressed={p.lit} onClick={() => p.onLit(!p.lit)}><CandleArt lit={p.lit} /></Inst>
-        <Inst id="paper" label={t('composer.desk.paper')} tag={t('composer.step.paper')} current={p.step === 'paper'} onClick={go('paper')}><PaperStackArt color={p.paperColor} /></Inst>
-        <Inst id="hand" label={t('composer.desk.hand')} tag={t('composer.step.hand')} current={p.step === 'hand'} onClick={go('hand')}><CopybookArt family={p.fontFamily} /></Inst>
-        <Inst id="ink" label={t('composer.desk.ink')} tag={t('composer.step.ink')} current={p.step === 'ink'} onClick={go('ink')}><InkwellArt color={p.inkColor} /></Inst>
-        <Inst id="pens" label={t('composer.desk.write')} tag={t('composer.desk.pens')} current={p.step === 'write'} onClick={go('write', { draw: true })}><PensArt color={p.inkColor} /></Inst>
-        <Inst id="blotter" label={t('composer.desk.blotter')} tag={t('composer.desk.blotter.tag')} onClick={p.onBlot} anim={p.blots}><BlotterArt color={p.inkColor} spots={Math.min(6, p.blots)} /></Inst>
-        <Inst id="pounce" label={t('composer.desk.pounce')} tag={t('composer.desk.pounce.tag')} onClick={() => setSand(n => n + 1)} anim={sand}><PounceArt /></Inst>
-        <Inst id="box" label={t('composer.desk.enclose')} tag={t('composer.desk.enclose.tag')} current={p.step === 'enclose'} onClick={go('enclose')}><KeepsakeBoxArt count={p.enclosed} /></Inst>
-        <Inst id="rack" label={t('composer.desk.envelope')} tag={t('composer.step.envelope')} current={p.step === 'envelope'} onClick={go('envelope')}><LetterRackArt color={p.envelopeColor} /></Inst>
-        <Inst id="stamps" label={t('composer.desk.stamp')} tag={t('composer.step.stamp')} current={p.step === 'stamp'} onClick={go('stamp')}><StampBoxArt /></Inst>
-        <Inst id="wax" label={t('composer.desk.seal')} tag={t('composer.step.seal')} current={p.step === 'seal' || p.step === 'post'} onClick={go('seal')}><WaxSealArt color={p.waxColor} /></Inst>
+      <ul className="dk-row">
+        <li className="dk-item is-candle">
+          <button type="button" className="dk-inst" aria-label={t(p.lit ? 'composer.desk.candle.snuff' : 'composer.desk.candle.light')} aria-pressed={p.lit} onClick={() => p.onLit(!p.lit)}>
+            <CandleArt lit={p.lit} />
+            <span className="dk-tag" aria-hidden="true">{t('composer.desk.candle')}</span>
+          </button>
+        </li>
+        <Thing id="paper" current={s === 'paper'}><PaperStackArt color={p.paperColor} /></Thing>
+        <Thing id="hand" current={s === 'hand'}><CopybookArt family={p.fontFamily} /></Thing>
+        <Thing id="ink" current={s === 'ink'}><InkwellArt color={p.inkColor} /></Thing>
+        <Thing id="pens" current={s === 'write'}><PensArt color={p.inkColor} /></Thing>
+        <Thing id="blotter"><BlotterArt color={p.inkColor} /></Thing>
+        <Thing id="pounce"><PounceArt /></Thing>
+        <Thing id="box" current={s === 'enclose'}><KeepsakeBoxArt count={p.enclosed} /></Thing>
+        <Thing id="rack" current={s === 'envelope'}><LetterRackArt color={p.envelopeColor} /></Thing>
+        <Thing id="stamps" current={s === 'stamp'}><StampBoxArt /></Thing>
+        <Thing id="wax" current={s === 'seal' || s === 'post'}><WaxSealArt color={p.waxColor} /></Thing>
         <Watch />
       </ul>
       <span className="dk-ledge" aria-hidden="true" />
-    </nav>
+    </div>
   )
 }
 
@@ -111,15 +91,6 @@ export function DeskClutter() {
       <LetterBundleArt />
       <SpectaclesArt />
       <LetterOpenerArt />
-    </div>
-  )
-}
-
-/** The rocker blotter rolling once over the sheet. Re-keyed by the composer on every use. */
-export function BlotRun({ color }: { color: string }) {
-  return (
-    <div className="dk-blotrun" aria-hidden="true">
-      <div className="dk-blotrun-tool"><BlotterArt color={color} spots={3} /></div>
     </div>
   )
 }
