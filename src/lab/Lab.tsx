@@ -10,6 +10,7 @@ import {
   LetterComposer, LetterView, Envelope, defaultDesign, PAPERS, INKS, FONTS, STAMPS, Stamp, ENVELOPE_STYLES,
   SEAL_EMBLEMS, WAX_COLORS, WaxSeal, KEEPSAKES, KeepsakeArt, MAX_ATTACHMENTS,
 } from '../composer'
+import { SealingReplay } from '../composer/sealing/SealingReplay'
 import './lab.css'
 
 const PLACES: Record<string, Place> = {
@@ -212,7 +213,8 @@ function Stationery({ me, friend, design, setDesign }: { me: User; friend: User;
       <div className="lab-bench">
         <div className="lab-controls">
           <section className="sheet"><h2>Paper <span className="count">{PAPERS.length}</span></h2>
-            <Chips items={PAPERS} value={design.paperId} onPick={p => set({ paperId: p.id })} label={p => t(p.nameKey)} /></section>
+            {[...new Set(PAPERS.map(p => p.family))].map(fam => <div key={fam} className="lab-family"><h3 className="fine">{t('composer.paperfam.' + fam)}</h3>
+              <Chips items={PAPERS.filter(p => p.family === fam)} value={design.paperId.split(':')[0]} onPick={p => set({ paperId: p.id === 'monogram' ? 'monogram:' + me.name.slice(0, 1) : p.id })} label={p => t(p.nameKey)} /></div>)}</section>
           <section className="sheet"><h2>Hand <span className="count">{FONTS.length}</span></h2>
             <div className="lab-chips">{FONTS.map(f => <button key={f.id} className={'chip font' + (design.fontId === f.id ? ' on' : '')} style={{ fontFamily: f.family }} onClick={() => set({ fontId: f.id })}>{f.name}</button>)}</div>
             <label className="lab-range">Size {design.fontSize}<input type="range" min={18} max={36} value={design.fontSize} onChange={e => set({ fontSize: +e.target.value })} /></label></section>
@@ -248,7 +250,7 @@ function Stationery({ me, friend, design, setDesign }: { me: User; friend: User;
             <p className="sub">Press the wax seal to play the opening.{opened && ' Opened. Reset the seal to replay.'}</p>
             <div className="arrival"><Envelope key={openKey} design={design} from={me} to={friend} side="back" sealed size="lg" onOpen={() => setOpened(true)} /></div>
             {postKey > 0 && <div key={postKey} className="sent-env"><Envelope design={design} from={me} to={friend} sealed size="md" postmark={{ place: me.place.name, date: now() }} /></div>}
-            <p className="fine">The folding and sealing animation plays at the last step of the Writing desk tab.</p></section>
+            <SealingReplay design={design} sender={me} recipient={friend} /></section>
           <section><h2>The letter</h2><LetterView design={design} /></section>
         </div>
       </div>

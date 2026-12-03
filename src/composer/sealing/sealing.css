@@ -1,0 +1,110 @@
+/* ===================== Lontano: the sealing ceremony ===================== */
+.seal3d {
+  position: relative; box-sizing: border-box; width: 100%; max-width: 1100px; margin: 0 auto;
+  aspect-ratio: 16 / 10; max-height: calc(100dvh - 68px); min-height: 340px;
+  overflow: hidden; isolation: isolate; scroll-margin-top: 58px; border-radius: 5px;
+  background: #070403; color: #f3e3c2; font-family: var(--font-body, Georgia, serif);
+  box-shadow: 0 0 0 1px #140b06, 0 0 0 5px #3b2718, 0 0 0 6px rgba(217,181,102,.5), 0 18px 44px rgba(0,0,0,.55);
+  user-select: none; -webkit-user-select: none;
+}
+.seal3d *, .seal3d *::before { box-sizing: border-box; }
+@media (max-width: 700px) { .seal3d { aspect-ratio: 5 / 7; } }
+
+.seal3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.1s ease; }
+.seal3d[data-mode='3d'] .seal3d-canvas { opacity: 1; }
+/* lens falloff, and a darker foot for the caption to sit on */
+.seal3d-vignette {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 88% 84% at 50% 45%, transparent 50%, rgba(4,2,1,.34) 80%, rgba(3,1,0,.8) 100%),
+    linear-gradient(to top, rgba(4,2,1,.74), rgba(4,2,1,.3) 14%, transparent 30%);
+}
+
+.seal3d-action {
+  position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit;
+  background: transparent; color: inherit; cursor: default; touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+}
+.seal3d[data-waiting] .seal3d-action { cursor: pointer; }
+.seal3d-action:focus { outline: none; }
+.seal3d-action:focus-visible { outline: 2px solid #d9b566; outline-offset: -7px; }
+
+.seal3d-hud {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; gap: .85rem;
+  min-height: 4.6rem; padding: 0 1rem clamp(.7rem, 3%, 1.5rem);
+}
+.seal3d-words { min-width: 0; text-align: left; }
+.seal3d-caption {
+  margin: 0; font-family: var(--font-title, Georgia, serif); font-style: italic; font-size: clamp(1.12rem, 2.2vw + .6rem, 1.55rem); line-height: 1.2;
+  color: #f6e7c6; text-shadow: 0 1px 2px #000, 0 0 14px rgba(0,0,0,.85);
+}
+.seal3d-hint {
+  margin: .22rem 0 0; min-height: 1.1em; font-family: var(--font-type, monospace); font-size: .68rem; line-height: 1.1; letter-spacing: .1em; text-transform: uppercase;
+  color: #d9b566; text-shadow: 0 1px 2px #000; opacity: 0; transition: opacity .35s;
+}
+.seal3d[data-waiting] .seal3d-hint { opacity: 1; }
+.seal3d[data-mode='loading'] .seal3d-caption { animation: seal3d-breathe 1.6s ease-in-out infinite; }
+
+.seal3d-ring { flex: none; width: 46px; height: 46px; margin-left: -6px; opacity: 0; transform: scale(.6); transition: opacity .4s, transform .4s cubic-bezier(.2,.8,.3,1.2); filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+.seal3d-ring[data-on] { opacity: 1; transform: none; }
+.seal3d-ring-track { fill: rgba(12,7,4,.5); stroke: rgba(243,227,194,.28); stroke-width: 2.4; }
+.seal3d-ring-fill { fill: none; stroke: #f0c86c; stroke-width: 3.2; stroke-linecap: round; }
+.seal3d-ring-dot { fill: #f0c86c; opacity: .9; transform-origin: 22px 22px; }
+.seal3d[data-waiting] .seal3d-ring-dot { animation: seal3d-pulse 1.25s ease-in-out infinite; }
+.seal3d[data-phase='press'] .seal3d-ring-fill { stroke: #f39a5a; }
+
+.seal3d-skip {
+  position: absolute; top: .65rem; right: .65rem; z-index: 4; min-height: 40px; padding: .3rem .95rem; cursor: pointer;
+  font-family: var(--font-type, monospace); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase;
+  color: #ead9b6; background: rgba(18,10,6,.6); border: 1px solid rgba(217,181,102,.55); border-radius: 22px;
+}
+.seal3d-skip:hover { color: #fff; background: rgba(40,24,14,.8); }
+.seal3d-skip:focus-visible { outline: 2px solid #d9b566; outline-offset: 2px; }
+
+@keyframes seal3d-breathe { 50% { opacity: .55; } }
+@keyframes seal3d-pulse { 0%, 100% { transform: scale(.75); opacity: .65; } 50% { transform: scale(1.2); opacity: 1; } }
+
+/* ---------- flat fallback (no WebGL, or reduced motion) ---------- */
+.seal3d[data-mode='2d'] {
+  background-color: #2a1a10;
+  background-image:
+    radial-gradient(ellipse 70% 62% at 26% 30%, rgba(255,176,92,.4), rgba(255,150,70,.1) 55%, transparent 75%),
+    radial-gradient(ellipse 120% 100% at 50% 50%, transparent 45%, rgba(5,2,1,.75) 100%),
+    repeating-linear-gradient(1deg, rgba(0,0,0,.1) 0 2px, transparent 2px 9px, rgba(255,220,170,.03) 9px 11px, transparent 11px 23px);
+}
+.seal3d-flat { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; padding: 3.2rem 1rem 1.1rem; }
+.seal3d-flat-glow {
+  position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(ellipse 55% 50% at 24% 28%, rgba(255,190,110,.2), transparent 70%);
+  animation: seal3d-candle 2.6s ease-in-out infinite;
+}
+.seal3d-flat-env { position: relative; width: min(82%, 430px, 60vh); filter: drop-shadow(0 10px 16px rgba(0,0,0,.5)); animation: seal3d-rise .7s ease-out both; }
+.seal3d-flat-env .lc-env-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.seal3d-flat-caption { position: relative; text-align: center; min-height: 1.4em; padding-top: .6rem; }
+.seal3d-flat[data-stage='4'] .lc-envb[data-seal='pressed'] .lc-seal-anim { animation: seal3d-stamp .6s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes seal3d-stamp { 0% { transform: scale(2.2); opacity: 0; } 55% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes seal3d-candle { 0%, 100% { opacity: .75; } 23% { opacity: 1; } 41% { opacity: .82; } 58% { opacity: .96; } 77% { opacity: .7; } }
+@keyframes seal3d-rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .seal3d *, .seal3d { animation: none !important; transition: none !important; }
+}
+
+/* ---------- review step of the composer: the envelope before it is sealed ---------- */
+.seal3d-summary { display: flex; flex-wrap: wrap; gap: 1.2rem; justify-content: center; align-items: center; width: 100%; padding: 1.2rem 0 .3rem; }
+.seal3d-summary .lc-env { flex: 1 1 240px; }
+.seal3d-start { display: grid; justify-items: center; gap: .5rem; width: 100%; }
+.seal3d-start .lc-btn { min-width: min(100%, 320px); }
+
+/* ---------- the lab: a large stage for replays ---------- */
+.seal3d-lab {
+  position: fixed; inset: 0; z-index: 80; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .7rem; padding: .7rem clamp(.5rem, 2vw, 1.4rem) 1rem;
+  background: rgba(10,6,4,.94); color: #f3e3c2;
+}
+.seal3d-lab-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; font-family: var(--font-type, monospace); font-size: .78rem; letter-spacing: .05em; }
+.seal3d-lab-bar strong { font-family: var(--font-display, Georgia, serif); font-size: 1.15rem; letter-spacing: .05em; margin-right: auto; }
+.seal3d-lab-bar label { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
+.seal3d-lab-stage { display: grid; place-items: center; min-height: 0; }
+.seal3d-lab-stage .seal3d { max-height: 100%; max-width: min(1280px, 100%); }
+.seal3d-skip.is-inline { position: static; }
+.seal3d-wrap { width: 100%; scroll-margin-top: 58px; }

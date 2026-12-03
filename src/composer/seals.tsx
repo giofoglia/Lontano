@@ -1,93 +1,43 @@
 import type { ReactNode } from 'react'
 import { hash, rng, shade } from './geometry'
+import { EMBLEMS, emblemMarkup } from './catalog/sealEmblems'
+import type { SealGroup } from './catalog/sealEmblems'
 
 export interface SealEmblemDef {
   id: string
   nameKey: string
-  /** artwork in a 40 x 40 box using currentColor; 'initial' is drawn from the sender's name */
+  group: SealGroup
+  /** artwork in a 40 x 40 box using currentColor; null for the initial emblems, which are drawn from the sender's name */
   art: ReactNode | null
 }
 
-const star = (() => {
-  const pts: string[] = []
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? 6.2 : 15, a = (Math.PI / 5) * i - Math.PI / 2
-    pts.push(`${(20 + r * Math.cos(a)).toFixed(2)},${(20.6 + r * Math.sin(a)).toFixed(2)}`)
-  }
-  return pts.join(' ')
-})()
+/**
+ * Emblem ids may carry an optional trim suffix after a plus sign ("anchor+ribbon", "rose+twine").
+ * Everything before the plus is the emblem id proper; unknown ids fall back to the initial.
+ */
+export function parseSealEmblem(value: string): { emblem: string; trim: string | null } {
+  const [emblem, trim] = (value || 'initial').split('+')
+  return { emblem: emblem || 'initial', trim: trim || null }
+}
 
-const S = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
-const F = { fill: 'currentColor' }
+const artOf = (svg: string): ReactNode => <g dangerouslySetInnerHTML={{ __html: svg }} />
 
-export const SEAL_EMBLEMS: SealEmblemDef[] = [
-  { id: 'initial', nameKey: 'composer.seal.initial', art: null },
-  {
-    id: 'fleur', nameKey: 'composer.seal.fleur', art: (<g {...F}>
-      <path d="M20 4 C24.5 10 25.5 16 22.4 22.5 H17.6 C14.5 16 15.5 10 20 4 Z" />
-      <path d="M17 23 C15.5 18 12 14.5 8 15.5 C5.5 18.5 7 22.5 10.5 23.5 C8.8 23.6 7.8 24.8 8 26.4 C11.5 27 15.5 26 17 23 Z" />
-      <path d="M17 23 C15.5 18 12 14.5 8 15.5 C5.5 18.5 7 22.5 10.5 23.5 C8.8 23.6 7.8 24.8 8 26.4 C11.5 27 15.5 26 17 23 Z" transform="translate(40 0) scale(-1 1)" />
-      <rect x="12.5" y="23.6" width="15" height="3.2" rx="1.2" />
-      <path d="M20 27.6 C22.4 31 22.4 34 20 37 C17.6 34 17.6 31 20 27.6 Z M17.4 27.8 C15.6 30.6 13.4 31.6 11 31.4 C12 33.8 16.4 33.6 18 29.6 Z M22.6 27.8 C24.4 30.6 26.6 31.6 29 31.4 C28 33.8 23.6 33.6 22 29.6 Z" />
-    </g>),
-  },
-  {
-    id: 'anchor', nameKey: 'composer.seal.anchor', art: (<g {...S} strokeWidth="2.4">
-      <circle cx="20" cy="7.6" r="2.7" strokeWidth="1.8" />
-      <path d="M20 10.6 V33 M13.4 15.4 H26.6 M8 23.6 C8.6 30.6 14 34 20 34 C26 34 31.4 30.6 32 23.6" />
-      <path d="M5.4 26.4 L8 20.4 L11.8 25.2 Z M34.6 26.4 L32 20.4 L28.2 25.2 Z" fill="currentColor" strokeWidth=".6" />
-    </g>),
-  },
-  { id: 'heart', nameKey: 'composer.seal.heart', art: <path {...F} d="M20 34 C8 25 4.6 18 7.6 12.4 C10.6 7.2 17.4 7.8 20 13.4 C22.6 7.8 29.4 7.2 32.4 12.4 C35.4 18 32 25 20 34 Z" /> },
-  { id: 'star', nameKey: 'composer.seal.star', art: <polygon {...F} points={star} /> },
-  {
-    id: 'rose', nameKey: 'composer.seal.rose', art: (<g {...S} strokeWidth="1.7">
-      {[0, 72, 144, 216, 288].map(a => <path key={a} d="M13.2 12.6 A7.4 7.4 0 0 1 26.8 12.6" transform={`rotate(${a} 20 18.6)`} />)}
-      <path d="M20 18.6 m-1.2 .4 a1.8 1.8 0 1 1 2.8 1.2 a3.6 3.6 0 1 1 -5 -3.4 a5.4 5.4 0 0 1 8.6 .2" strokeWidth="1.5" />
-      <path d="M20 29.6 V36 M20 34 C16.6 34.6 14 33 12.6 30.4 C16 29.8 18.6 31 20 34 Z M20 34 C23.4 34.6 26 33 27.4 30.4 C24 29.8 21.4 31 20 34 Z" fill="currentColor" strokeWidth="1" />
-    </g>),
-  },
-  {
-    id: 'bee', nameKey: 'composer.seal.bee', art: (<g>
-      <g {...S} strokeWidth="1.5">
-        <ellipse cx="10.6" cy="16" rx="7.4" ry="3.8" transform="rotate(24 10.6 16)" />
-        <ellipse cx="29.4" cy="16" rx="7.4" ry="3.8" transform="rotate(-24 29.4 16)" />
-        <path d="M18.6 7 C17.6 4.6 16 3.6 14.4 3.8 M21.4 7 C22.4 4.6 24 3.6 25.6 3.8" strokeWidth="1.1" />
-      </g>
-      <g {...F}>
-        <circle cx="20" cy="9.6" r="3.1" />
-        <ellipse cx="20" cy="15.4" rx="4.4" ry="3" />
-        <path d="M15 20 H25 C25.6 21.2 25.8 22.4 25.7 23.4 H14.3 C14.2 22.4 14.4 21.2 15 20 Z M14.6 25.2 H25.4 C25 26.6 24.4 27.8 23.6 28.8 H16.4 C15.6 27.8 15 26.6 14.6 25.2 Z M17.6 30.6 H22.4 L20 35.6 Z" />
-      </g>
-    </g>),
-  },
-  {
-    id: 'key', nameKey: 'composer.seal.key', art: (<g {...S} strokeWidth="2.5">
-      <circle cx="20" cy="10" r="5.2" />
-      <path d="M20 15.4 V35 M20 27.4 H26.4 M20 32.6 H25" />
-      <circle cx="20" cy="10" r="1" fill="currentColor" strokeWidth="1" />
-    </g>),
-  },
-  {
-    id: 'crown', nameKey: 'composer.seal.crown', art: (<g {...F}>
-      <path d="M8.4 27.6 L6 13.6 L13.6 20.4 L20 9.6 L26.4 20.4 L34 13.6 L31.6 27.6 Z" />
-      <rect x="8.4" y="29.2" width="23.2" height="3.6" rx="1" />
-      <circle cx="6" cy="11.8" r="1.9" /><circle cx="20" cy="7.4" r="2.1" /><circle cx="34" cy="11.8" r="1.9" />
-    </g>),
-  },
-  {
-    id: 'tree', nameKey: 'composer.seal.tree', art: (<g {...F}>
-      <circle cx="20" cy="13" r="8.4" /><circle cx="12.4" cy="18.6" r="5.8" /><circle cx="27.6" cy="18.6" r="5.8" /><circle cx="20" cy="20" r="5" />
-      <path d="M18.2 23 H21.8 L22.8 33 H27.6 V35.4 H12.4 V33 H17.2 Z" />
-    </g>),
-  },
-  {
-    id: 'moon', nameKey: 'composer.seal.moon', art: (<g {...F}>
-      <path d="M24 5.4 A14.6 14.6 0 1 0 34.6 27 A11.6 11.6 0 0 1 24 5.4 Z" />
-      <path d="M29.6 9 l1.2 2.9 l3 .3 l-2.3 2 l.7 3 l-2.6 -1.6 l-2.6 1.6 l.7 -3 l-2.3 -2 l3 -.3 z" />
-    </g>),
-  },
-]
+export const SEAL_EMBLEMS: SealEmblemDef[] = EMBLEMS.map(e => ({
+  id: e.id, nameKey: 'composer.seal.' + e.id, group: e.group, art: e.letter ? null : artOf(e.svg),
+}))
+
+/**
+ * Standalone SVG of an emblem for use as a relief / height map texture:
+ * square viewBox (0 0 40 40), the emblem in solid white on a transparent background, no filters.
+ * Works for every emblem id (a trim suffix is ignored); for the initial emblems pass the sender's
+ * name or first letter. Note: when rasterised through an <img>, web fonts are not available to the
+ * SVG, so lettered emblems fall back to a system serif there.
+ */
+export function sealEmblemSvg(emblemId: string, initial?: string): string {
+  const { emblem } = parseSealEmblem(emblemId)
+  const inner = emblemMarkup(emblem, initial).replace(/currentColor/g, '#fff')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="512" height="512" color="#fff">${inner}</svg>`
+}
 
 export interface WaxColorDef { id: string; nameKey: string; color: string }
 export const WAX_COLORS: WaxColorDef[] = [
@@ -137,14 +87,10 @@ export interface WaxSealArtProps {
 
 /** Wax seal artwork centred on 0,0 with a radius of about 50 units. */
 export function WaxSealArt({ color, emblem, initial, uid, cheap }: WaxSealArtProps) {
-  const def = SEAL_EMBLEMS.find(e => e.id === emblem) ?? SEAL_EMBLEMS[0]
+  const emblemId = parseSealEmblem(emblem).emblem
   const hi = shade(color, 0.34), lo = shade(color, -0.42), mid = shade(color, -0.12)
   const blob = blobPath(hash(emblem + color))
-  const art = def.art ?? (
-    <text x="20" y="31" textAnchor="middle" fill="currentColor" style={{ fontFamily: "'IM Fell English', Georgia, serif", fontSize: 31, fontStyle: 'italic' }}>
-      {(initial || 'L').slice(0, 1).toUpperCase()}
-    </text>
-  )
+  const art = artOf(emblemMarkup(emblemId, initial))
   const emb = (c: string, dx: number, dy: number, o = 1) => <g transform={`translate(${-26 + dx} ${-26 + dy}) scale(1.3)`} style={{ color: c }} opacity={o}>{art}</g>
   return (
     <g>

@@ -240,23 +240,16 @@ textarea.lc-ink-input::placeholder { color: currentColor; opacity: .38; }
 .lc-seal-focus { opacity: 0; }
 .lc-seal-btn:focus-visible .lc-seal-focus { opacity: 1; }
 .lc-seal-pulse { animation: lc-pulse 2.2s ease-out infinite; }
-.lc-sealing .lc-envb[data-seal='pressed'] .lc-seal-anim { animation: lc-press .55s cubic-bezier(.2,.9,.3,1.2); }
 @keyframes lc-crack-l { 0% { transform: none; opacity: 1; } 25% { transform: translate(-5px, 1px) rotate(-5deg); opacity: 1; } 100% { transform: translate(-42px, 120px) rotate(-38deg); opacity: 0; } }
 @keyframes lc-crack-r { 0% { transform: none; opacity: 1; } 25% { transform: translate(5px, 1px) rotate(5deg); opacity: 1; } 100% { transform: translate(46px, 130px) rotate(42deg); opacity: 0; } }
 @keyframes lc-crack-flash { 0% { opacity: .95; } 100% { opacity: 0; } }
 @keyframes lc-pulse { 0% { transform: scale(.9); opacity: .8; } 70%, 100% { transform: scale(1.45); opacity: 0; } }
-@keyframes lc-press { 0% { transform: scale(2.1); opacity: 0; } 55% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 
 /* ---------- envelope step and review ---------- */
 .lc-desk-main.is-envelopes { display: grid; gap: 1.2rem; justify-items: center; align-content: start; }
 .lc-envfig { margin: 0; width: 100%; max-width: 480px; }
 .lc-envfig figcaption { margin-top: .5rem; text-align: center; font-family: var(--font-type); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: #cdb98f; }
 .lc-desk-main.is-review { display: grid; gap: 1.5rem; justify-items: center; grid-column: 1 / -1; }
-.lc-sealing { width: 100%; text-align: center; }
-.lc-sealing-stage { max-width: 400px; margin: 0 auto; }
-.lc-sealing-done { display: flex; flex-wrap: wrap; gap: 1.2rem; justify-content: center; align-items: center; animation: lc-fade .6s ease-out; padding: 1.5rem 0 .5rem; }
-.lc-sealing-done .lc-env { flex: 1 1 240px; }
-.lc-sealing-caption { margin: 1rem 0 0; font-style: italic; font-size: 1.1rem; color: #ecd9b1; min-height: 1.5em; }
 @keyframes lc-fade { from { opacity: 0; transform: translateY(6px); } }
 .lc-review-card { width: 100%; max-width: 560px; padding: 1.2rem clamp(1rem, 4vw, 1.6rem) 1.3rem; color: var(--ink); background: var(--paper-light); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .lc-review-card h3 { margin: 0 0 .6rem; font-family: var(--font-title); font-weight: 400; font-size: 1.4rem; }

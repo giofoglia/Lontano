@@ -1,0 +1,115 @@
+/* ===================== Lontano stationery: paper sheets, the reading view, envelopes ===================== */
+
+/* ---------- a sheet of paper ---------- */
+.ps-wrap { position: relative; }
+.ps-wrap.is-thumb { filter: drop-shadow(0 3px 5px rgba(0,0,0,.42)); }
+.ps-under { position: absolute; inset: 0; pointer-events: none; }
+.ps-under > i { position: absolute; display: block; }
+/* three shadows: a tight contact line, a near penumbra and a long soft one thrown down and to the right */
+.ps-shadow-far { inset: 5px 4px 1px 4px; box-shadow: 1px 3px 5px rgba(12,6,2,.3), 4px 10px 16px rgba(12,6,2,.22), 9px 22px 40px rgba(12,6,2,.36); }
+.ps-shadow-contact { inset: 0; box-shadow: 0 0 0 .5px rgba(24,14,6,.3), .4px 1.3px 1.6px rgba(14,8,3,.55); }
+.ps-shadow-contact.is-cut { background: rgba(14,8,3,.5); box-shadow: none; transform: translate(.6px, 1.8px); filter: blur(1.4px); }
+/* the bottom corners lift a little off the desk */
+.ps-shadow-curl { bottom: 10px; width: 44%; height: 30px; box-shadow: 0 14px 11px rgba(8,4,1,.55); }
+.ps-shadow-curl.is-bl { left: 8px; transform: rotate(-2.4deg); }
+.ps-shadow-curl.is-br { right: 8px; transform: rotate(2.6deg); }
+.ps-fringe { inset: 0; opacity: .62; }
+
+.ps-sheet { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
+.ps-layer, .ps-deco, .ps-fold { position: absolute; pointer-events: none; }
+.ps-mottle, .ps-grain, .ps-edge, .ps-inkskip, .ps-light, .ps-gilt, .ps-marbled { inset: 0; }
+.ps-grain { animation: ps-in .5s ease-out; }
+.ps-mottle { animation: ps-in .5s ease-out; }
+@keyframes ps-in { from { opacity: 0; } }
+.ps-deco { top: 0; left: 0; mix-blend-mode: multiply; overflow: hidden; }
+.ps-deco.is-plain { mix-blend-mode: normal; }
+.ps-watermark { mix-blend-mode: normal; opacity: .23; }
+.ps-back { opacity: .15; }
+.ps-back.is-book { opacity: .17; }
+.ps-back.is-map { opacity: .2; }
+.ps-pattern { mix-blend-mode: multiply; }
+.ps-sheet.is-dark .ps-pattern, .ps-sheet.is-dark .ps-deco { mix-blend-mode: normal; }
+.ps-marginline { top: 0; bottom: 0; background: currentColor; opacity: .8; mix-blend-mode: multiply; }
+.ps-marginline.is-double { background: linear-gradient(90deg, currentColor 0 1.2px, transparent 1.2px 3.3px, currentColor 3.3px); }
+.ps-wrap.is-thumb .ps-marginline.is-double { background: currentColor; }
+
+/* edge: a hair of thickness lit from the top left, and the slight darkening every handled sheet gets */
+.ps-edge { --worn: 0;
+  box-shadow: inset 0 0 0 .5px rgba(70,46,18,.2), inset 1.1px 1.1px 0 rgba(255,255,255,.5), inset -1.1px -1.1px 0 rgba(70,46,18,.16), inset 0 0 22px rgba(120,84,36,.09); }
+.ps-edge.is-worn {
+  box-shadow: inset 0 0 0 .5px rgba(70,46,18,.26), inset 1.1px 1.1px 0 rgba(255,255,255,.4), inset -1.1px -1.1px 0 rgba(70,46,18,.2),
+    inset 0 0 calc(18px + 34px * var(--worn)) rgb(112 72 26 / calc(.12 + .2 * var(--worn))), inset 0 0 6px rgb(96 60 20 / calc(.1 + .22 * var(--worn)));
+  background:
+    radial-gradient(60px 46px at 0 0, rgb(104 66 22 / calc(.3 * var(--worn))), transparent 100%),
+    radial-gradient(54px 60px at 100% 100%, rgb(104 66 22 / calc(.34 * var(--worn))), transparent 100%),
+    radial-gradient(40px 50px at 100% 0, rgb(104 66 22 / calc(.22 * var(--worn))), transparent 100%),
+    radial-gradient(60px 40px at 0 100%, rgb(104 66 22 / calc(.24 * var(--worn))), transparent 100%); }
+/* light falling across the desk, and the faint ridge of the curled bottom corners */
+.ps-light { background:
+  linear-gradient(315deg, rgba(40,24,8,.13) 0, rgba(255,255,255,.2) 16px, rgba(255,255,255,0) 60px) 100% 100% / 190px 150px no-repeat,
+  linear-gradient(45deg, rgba(40,24,8,.1) 0, rgba(255,255,255,.14) 14px, rgba(255,255,255,0) 50px) 0 100% / 160px 130px no-repeat,
+  linear-gradient(118deg, rgba(255,255,255,.15) 0%, rgba(255,255,255,0) 32%, rgba(60,40,15,0) 66%, rgba(60,40,15,.09) 100%); }
+.ps-inkskip { opacity: .95; }
+.ps-sheet.is-dark .ps-inkskip { opacity: .6; }
+
+/* fold creases of a letter that travelled in its envelope: shadow on the slope turned from the light, a bright ridge after it */
+.ps-fold { left: 0; right: 0; height: 70px; margin-top: -35px; display: block;
+  background: linear-gradient(to bottom, rgba(60,40,15,0) 0, rgba(60,40,15,.035) 30%, rgba(60,40,15,.1) 47%, rgba(40,24,8,.2) 49.5%, rgba(255,255,255,.42) 50.5%, rgba(255,255,255,.17) 53.5%, rgba(255,255,255,.07) 68%, rgba(255,255,255,0) 100%); }
+.ps-fold.is-mountain { transform: scaleY(-1); opacity: .8; }
+
+/* gilt edge and marbled band: a full-size layer masked down to a frame */
+.ps-gilt { padding: 2.4px; background: linear-gradient(118deg, #b88a2c, #f3e2a4 12%, #a67c2e 24%, #ecd58f 38%, #9a7224 52%, #f6e7b2 64%, #b88a2c 78%, #e9cf86 90%, #9a7224);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.ps-marbled { padding: 27px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.ps-marbled-rule { position: absolute; inset: 24.2px; border: 1.6px solid #b8923a; box-shadow: 0 0 0 .8px rgba(50,30,8,.5), inset 0 0 0 1.4px rgba(40,24,6,.35); }
+.ps-wrap.is-thumb .ps-marbled { padding: 40px; }
+.ps-wrap.is-thumb .ps-marbled-rule { inset: 36px; border-width: 4px; }
+
+/* ---------- the reading view: a letter open on the desk ---------- */
+.lc-view { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; justify-items: center; align-items: start; width: 100%;
+  padding: clamp(14px, 3.4vw, 40px) clamp(8px, 2.6vw, 34px) clamp(26px, 4vw, 48px); border-radius: 6px; overflow: hidden;
+  background-color: #4a3222;
+  background-image:
+    radial-gradient(ellipse 90% 60% at 30% 0%, rgba(255,214,150,.2), transparent 70%),
+    repeating-linear-gradient(91deg, rgba(0,0,0,.09) 0 2px, transparent 2px 9px, rgba(255,220,170,.035) 9px 11px, transparent 11px 23px),
+    repeating-linear-gradient(89deg, rgba(0,0,0,.06) 0 1px, transparent 1px 37px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .35' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .04 0 0 0 0 .02 0 0 0 .9 -.25'/%3E%3C/filter%3E%3Crect width='400' height='300' filter='url(%23w)'/%3E%3C/svg%3E");
+  box-shadow: inset 0 0 0 1px rgba(20,10,4,.6), inset 0 2px 14px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.4); }
+.lc-view-sheet { width: 100%; max-width: 720px; }
+.lc-view-atts { position: relative; z-index: 2; width: 100%; max-width: 720px; margin-top: -26px; }
+.lc-view-atts-title { margin: 0 0 .2rem; padding-top: 40px; text-align: center; font-family: var(--font-type); font-weight: 400; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: #d9c49a; }
+.lc-view-atts ul { list-style: none; margin: -44px 0 0; padding: 0 0 .5rem; display: flex; flex-wrap: wrap; gap: .4rem .9rem; justify-content: center; align-items: flex-start; }
+.lc-view-atts li { width: min(176px, 42%); transform: translate(var(--dx, 0), var(--dy, 0)); }
+.lc-view-atts li.is-photo { width: min(206px, 46%); }
+.lc-view-atts li:nth-child(1) { margin-top: 8px; } .lc-view-atts li:nth-child(2) { margin-top: 64px; } .lc-view-atts li:nth-child(3) { margin-top: 30px; } .lc-view-atts li:nth-child(4) { margin-top: 76px; }
+.lc-view .lc-att-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 2px; color: inherit; font: inherit; transition: transform .18s; }
+.lc-view .lc-att-btn:hover { transform: translateY(-4px) scale(1.03); }
+.lc-view .lc-att-btn:focus-visible { outline: 2px solid #d9b566; outline-offset: 6px; }
+.lc-view .lc-att.is-keepsake .lc-att-caption { color: #f1e3c4 !important; }
+@media (min-width: 1040px) {
+  .lc-view.has-atts { grid-template-columns: minmax(0, 700px) 216px; justify-content: center; column-gap: 0; }
+  .lc-view.has-atts .lc-view-atts { position: sticky; top: 70px; margin: 30px 0 0 -34px; width: 250px; max-width: none; }
+  .lc-view.has-atts .lc-view-atts-title { padding-top: 0; margin-bottom: 1rem; text-align: right; padding-right: 14px; }
+  .lc-view.has-atts .lc-view-atts ul { flex-direction: column; align-items: flex-end; margin-top: 0; gap: 0; }
+  .lc-view.has-atts .lc-view-atts li, .lc-view.has-atts .lc-view-atts li.is-photo { width: 190px; margin-top: -14px; }
+  .lc-view.has-atts .lc-view-atts li.is-photo { width: 214px; }
+  .lc-view.has-atts .lc-view-atts li:nth-child(odd) { align-self: flex-start; }
+  .lc-view.has-atts .lc-view-atts li:first-child { margin-top: 0; }
+}
+
+/* ---------- photographs: period prints ---------- */
+.lc-att.is-photo { background: none; padding: 0; box-shadow: none; filter: drop-shadow(0 1px 1px rgba(10,5,2,.5)) drop-shadow(3px 7px 9px rgba(10,5,2,.34)); }
+.lc-photo { position: relative; display: block; padding: 6.5% 6.5% 7.5%; background: linear-gradient(135deg, #fdfaf0, #f3ecd9 60%, #ebe2cb); }
+.lc-att.is-photo.is-deckle .lc-photo { --r: 3.2px;
+  -webkit-mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--r)) calc(100% - 2 * var(--r)) no-repeat, radial-gradient(farthest-side, #000 97%, transparent) 0 0 / calc(2 * var(--r)) calc(2 * var(--r)) round;
+  mask: linear-gradient(#000 0 0) center / calc(100% - 2 * var(--r)) calc(100% - 2 * var(--r)) no-repeat, radial-gradient(farthest-side, #000 97%, transparent) 0 0 / calc(2 * var(--r)) calc(2 * var(--r)) round; }
+.lc-att.is-photo.is-plain .lc-photo { border-radius: 1.5px; padding: 5% 5% 6%; }
+.lc-photo-img { position: relative; display: block; }
+.lc-att.is-photo .lc-photo-img img { display: block; width: 100%; height: auto; filter: contrast(.94) saturate(.82) sepia(.12) brightness(1.02); box-shadow: none; }
+/* the print is slightly cupped: a soft sheen across the emulsion and darker, silvered edges */
+.lc-photo-img::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(122deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.04) 26%, rgba(255,255,255,0) 50%, rgba(20,12,4,.14) 100%);
+  box-shadow: inset 0 0 0 1px rgba(40,26,10,.35), inset 0 0 14px rgba(40,26,10,.3); }
+.lc-photo::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(315deg, rgba(60,40,15,.16) 0, rgba(255,255,255,.3) 9%, rgba(255,255,255,0) 22%); }
+.lc-att.is-photo .lc-att-caption { margin-top: .4rem; font-size: 1rem; mix-blend-mode: multiply; }

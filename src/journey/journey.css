@@ -91,7 +91,8 @@
 .lj-sky-glyph { grid-row: span 2; width: 30px; height: 30px; fill: var(--lj-brass); stroke: var(--lj-brass); stroke-width: 1.1; stroke-linecap: round; animation: lj-spin 60s linear infinite; }
 .lj-sky-glyph.low { fill: #b5562a; stroke: #b5562a; }
 .lj-sky-glyph.moon { fill: #33466b; stroke: none; animation: none; }
-.lj-sky-glyph .star { fill: var(--lj-brass); }
+.lj-sky-glyph .star { fill: var(--lj-brass); transform-box: fill-box; transform-origin: center; animation: lj-twinkle 3.4s ease-in-out infinite; }
+@keyframes lj-twinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.55); opacity: .55; } }
 .lj-sky-time { font-family: var(--lj-type); font-size: 15px; line-height: 1; letter-spacing: .04em; }
 .lj-sky-label { font-family: var(--lj-title); font-style: italic; font-size: 11.5px; line-height: 1.1; color: var(--lj-ink-soft); }
 @keyframes lj-spin { to { transform: rotate(360deg); } }
@@ -131,65 +132,27 @@
 }
 
 /* ── the letter on the map ──────────────────────────────────────────────── */
+/* The animated courier (see sprites/) stands on the letter's true position, marked by the wax pin. */
 .lj-marker-holder { width: 0; height: 0; z-index: 2; pointer-events: none; }
-.lj-letter { position: absolute; left: 0; top: 0; width: 0; height: 0; color: #2a1c12; }
-.lj-letter-pin { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--lj-wax); border: 1.5px solid #f6ecd4; box-shadow: 0 0 0 1px rgba(46,33,24,.6); }
+.lj-letter { position: absolute; left: 0; top: 0; width: 0; height: 0; color: #2a1c12; --icon-paper: #f6ecd4; --ljs-accent: var(--lj-wax); }
+.lj-letter-pin { position: absolute; left: -3.5px; top: -3.5px; width: 7px; height: 7px; border-radius: 50%; background: var(--lj-wax); border: 1.5px solid #f6ecd4; box-shadow: 0 0 0 1px rgba(46,33,24,.6); }
 .lj-letter-pulse { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--lj-wax); opacity: 0; animation: lj-pulse 2.6s ease-out infinite; }
 .lj-rest .lj-letter-pulse { animation: none; }
 @keyframes lj-pulse { 0% { transform: scale(.25); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
-.lj-letter-body { position: absolute; left: -26px; top: -46px; width: 52px; height: 40px; transform-origin: 26px 20px; }
-.lj-med-sea .lj-letter-body { top: -36px; }
-.lj-med-air .lj-letter-body { top: -52px; }
-.lj-letter-icon { position: absolute; inset: 0; display: grid; place-items: center; transform-origin: 50% 90%;
-  filter: drop-shadow(0 0 1px #f6ecd4) drop-shadow(0 0 1.5px #f6ecd4) drop-shadow(0 0 3px rgba(246,236,212,.9)) drop-shadow(1px 2px 1px rgba(46,33,24,.3)); }
-.lj-letter-icon svg { display: block; }
-.lj-lantern .lj-letter-icon::after { content: ''; position: absolute; left: 50%; top: 45%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: radial-gradient(circle, rgba(255,214,120,.55), rgba(255,200,90,0) 68%); z-index: -1; }
-
-/* idle animations, one per vehicle */
-.lj-m-foot .lj-letter-icon { animation: lj-step .9s ease-in-out infinite; }
-.lj-m-horse .lj-letter-icon { animation: lj-trot .52s ease-in-out infinite; }
-.lj-m-coach .lj-letter-icon { animation: lj-jolt .6s ease-in-out infinite; }
-.lj-m-train .lj-letter-icon { animation: lj-chug .34s linear infinite; }
-.lj-m-sail .lj-letter-icon { animation: lj-bob 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
-.lj-m-steamer .lj-letter-icon { animation: lj-bob 4.6s ease-in-out infinite; transform-origin: 50% 100%; }
-.lj-m-pigeon .lj-letter-icon { animation: lj-flap .42s ease-in-out infinite; transform-origin: 50% 55%; }
-.lj-m-airmail .lj-letter-icon { animation: lj-soar 3.2s ease-in-out infinite; }
-.lj-m-airmail .lj-prop { animation: lj-prop .12s linear infinite; transform-box: fill-box; transform-origin: center; }
-.lj-rest .lj-letter-icon, .lj-rest .lj-prop { animation: none; }
-@keyframes lj-step { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-2px) rotate(3deg); } }
-@keyframes lj-trot { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
-@keyframes lj-jolt { 0%,100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-1.5px) rotate(-1.2deg); } 65% { transform: translateY(.5px) rotate(1deg); } }
-@keyframes lj-chug { 0%,100% { transform: translate(0, 0); } 50% { transform: translate(.5px, -1px); } }
-@keyframes lj-bob { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-2.5px) rotate(4deg); } }
-@keyframes lj-flap { 0%,100% { transform: translateY(1px) scaleY(1); } 50% { transform: translateY(-3px) scaleY(.72); } }
-@keyframes lj-soar { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
-@keyframes lj-prop { 0%,100% { transform: scaleY(1); } 50% { transform: scaleY(.15); } }
-
-/* smoke, dust and wake */
-.lj-letter-fx { position: absolute; inset: 0; }
-.lj-letter-fx i { position: absolute; display: block; border-radius: 50%; opacity: 0; }
-.lj-rest .lj-letter-fx { display: none; }
-.lj-m-train .lj-letter-fx i, .lj-m-steamer .lj-letter-fx i {
-  width: 9px; height: 9px; background: radial-gradient(circle at 40% 40%, rgba(250,244,230,.95), rgba(120,105,90,.75)); animation: lj-smoke 2.1s ease-out infinite;
-}
-.lj-m-train .lj-letter-fx i { left: 34px; top: -2px; }
-.lj-m-steamer .lj-letter-fx i { left: 20px; top: -1px; animation-duration: 3s; }
-.lj-letter-fx i:nth-child(2) { animation-delay: .7s !important; }
-.lj-letter-fx i:nth-child(3) { animation-delay: 1.4s !important; }
-@keyframes lj-smoke { 0% { transform: translate(0, 0) scale(.4); opacity: 0; } 15% { opacity: .9; } 100% { transform: translate(-30px, -22px) scale(2.3); opacity: 0; } }
-.lj-m-horse .lj-letter-fx i, .lj-m-coach .lj-letter-fx i, .lj-m-foot .lj-letter-fx i {
-  width: 7px; height: 7px; left: 4px; top: 31px; background: radial-gradient(circle, rgba(170,140,95,.8), rgba(170,140,95,0) 70%); animation: lj-dust 1.5s ease-out infinite;
-}
-.lj-m-foot .lj-letter-fx i { left: 14px; width: 5px; height: 5px; animation-duration: 2.4s; }
-@keyframes lj-dust { 0% { transform: translate(0, 0) scale(.5); opacity: 0; } 20% { opacity: .85; } 100% { transform: translate(-20px, -7px) scale(2.6); opacity: 0; } }
-.lj-m-sail .lj-letter-fx i, .lj-m-steamer .lj-letter-fx i:nth-child(3) {
-  width: 20px; height: 5px; left: -12px; top: 35px; border-radius: 50%; background: none; border-top: 1.5px solid rgba(250,250,245,.95); animation: lj-wake 2.4s ease-out infinite;
-}
-@keyframes lj-wake { 0% { transform: translateX(10px) scaleX(.3); opacity: 0; } 25% { opacity: .95; } 100% { transform: translateX(-16px) scaleX(1.5); opacity: 0; } }
-.lj-m-pigeon .lj-letter-fx i, .lj-m-airmail .lj-letter-fx i { width: 14px; height: 1.5px; border-radius: 1px; left: -8px; top: 22px; background: rgba(60,45,30,.45); animation: lj-streak 1.2s linear infinite; }
-.lj-m-pigeon .lj-letter-fx i:nth-child(2), .lj-m-airmail .lj-letter-fx i:nth-child(2) { top: 15px; left: -2px; }
-.lj-m-pigeon .lj-letter-fx i:nth-child(3), .lj-m-airmail .lj-letter-fx i:nth-child(3) { top: 28px; left: -4px; }
-@keyframes lj-streak { 0% { transform: translateX(8px) scaleX(.4); opacity: 0; } 30% { opacity: .8; } 100% { transform: translateX(-14px) scaleX(1.2); opacity: 0; } }
+.lj-letter-scale { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: scale(var(--lj-ms, 1)); transition: transform .7s ease; }
+.lj-letter-body { position: absolute; transform-origin: 50% 50%; }
+.lj-letter-body .ljs { position: relative; filter: drop-shadow(0 0 .6px #f6ecd4) drop-shadow(0 0 1.2px rgba(246,236,212,.9)); }
+/* a breath of bare paper behind the engraving, so map lettering does not tangle with it */
+.lj-letter-halo { position: absolute; left: -12%; right: -12%; top: 4%; bottom: -6%; border-radius: 50%; background: radial-gradient(closest-side, rgba(246,236,212,.62), rgba(246,236,212,.4) 55%, rgba(246,236,212,0)); transition: background 2s linear; }
+.lj-med-air:not(.lj-rest) .lj-letter-halo { top: -34%; bottom: 30%; }
+.lj-lantern .lj-letter-halo { background: radial-gradient(closest-side, rgba(255,214,130,.6), rgba(255,206,110,.3) 55%, rgba(255,200,90,0)); }
+.lj-lantern { --ljs-glow: 1; --ljs-lamp: #ffd678; }
+/* flyers ride above their spot; a shadow on the ground marks it */
+.lj-letter-lift { transition: transform 1.8s cubic-bezier(.3, .1, .3, 1); will-change: transform; }
+.lj-med-air:not(.lj-rest) .lj-letter-lift { transform: translateY(-36%); }
+.lj-letter-shadow { position: absolute; left: -17px; top: -3.5px; width: 34px; height: 7px; border-radius: 50%; background: radial-gradient(closest-side, rgba(46,33,24,.34), rgba(46,33,24,0)); opacity: 0; transition: opacity 1.8s; }
+.lj-med-air:not(.lj-rest) .lj-letter-shadow { opacity: 1; animation: lj-shadow 3.8s ease-in-out infinite; }
+@keyframes lj-shadow { 0%, 100% { transform: scale(1.08); } 50% { transform: scale(.88); } }
 
 /* ── waybill ────────────────────────────────────────────────────────────── */
 .lj-waybill {
@@ -284,7 +247,12 @@
 .lj-c-dest-pip { fill: #f6ecd4; }
 .lj-c-letter { fill: var(--lj-wax); stroke: #f6ecd4; stroke-width: 1.2; }
 .lj-c-pulse { fill: none; stroke: var(--lj-wax); stroke-width: 1; transform-box: fill-box; transform-origin: center; animation: lj-pulse 2.6s ease-out infinite; }
-.lj-c-icon { position: absolute; display: block; line-height: 0; color: #2a1c12; pointer-events: none; filter: drop-shadow(0 0 1px #f6ecd4) drop-shadow(0 0 1.5px #f6ecd4); }
+.lj-c-icon { position: absolute; display: block; line-height: 0; color: #2a1c12; pointer-events: none; --icon-paper: #f6ecd4; --ljs-accent: var(--lj-wax); filter: drop-shadow(0 0 1px #f6ecd4) drop-shadow(0 0 1.5px #f6ecd4); }
+/* the thumbnail keeps a still engraving that merely bobs: no articulated animation here */
+.lj-c-icon .ljs, .lj-c-icon .ljs * { animation: none !important; }
+.lj-c-bob { display: block; animation: lj-c-bob 1.7s ease-in-out infinite; will-change: transform; }
+.lj-arrived .lj-c-bob { animation: none; }
+@keyframes lj-c-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-1.5px) rotate(1.5deg); } }
 .lj-c-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(46,33,24,.28); }
 .lj-c-bar span { display: block; height: 100%; background: var(--lj-wax); }
 .lj-c-stamp { position: absolute; right: 6px; top: 6px; font-family: var(--lj-type); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--lj-wax); border: 1.5px solid var(--lj-wax); padding: 2px 5px 1px; transform: rotate(-6deg); background: rgba(248,240,222,.85); }
@@ -341,5 +309,5 @@
 .lj-place-note { padding: 7px 12px; font-style: italic; color: var(--lj-ink-soft); font-size: 15px; cursor: default !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .lj-root *, .lj-compact * { animation: none !important; transition: none !important; }
+  .lj-root *, .lj-compact *, .ljs, .ljs * { animation: none !important; transition: none !important; }
 }

@@ -18,6 +18,7 @@ import type { DrawingHandle, DrawingState } from './DrawingCanvas'
 import { clearDraft, loadDraft, saveDraft } from './draft'
 import type { Draft } from './draft'
 import { fileToPhoto, sepiaPhoto } from './photo'
+import { SealingStep } from './sealing/SealingStep'
 
 export const MAX_ATTACHMENTS = 4
 const FONT_MIN = 18, FONT_MAX = 36
@@ -177,37 +178,6 @@ function DeskSheet({ design, update, drawing, tool, nib, extraH, drawRef, onDraw
   )
 }
 
-// ---------- folding, slipping in, sealing ----------
-function SealingScene({ design, sender, recipient }: { design: LetterDesign; sender: User; recipient: User | null }) {
-  const t = useT()
-  const [run, setRun] = useState(0)
-  const [stage, setStage] = useState(() => (reduced() ? 5 : 0))
-  useEffect(() => {
-    if (reduced()) { setStage(5); return }
-    setStage(0)
-    const ids = [[900, 1], [1800, 2], [2700, 3], [3500, 4], [4700, 5]].map(([ms, s]) => window.setTimeout(() => setStage(s), ms))
-    return () => ids.forEach(clearTimeout)
-  }, [run])
-  const caption = ['composer.review.anim.fold', 'composer.review.anim.fold', 'composer.review.anim.slip', 'composer.review.anim.close', 'composer.review.anim.seal', 'composer.review.anim.done'][stage]
-  return (
-    <div className="lc-sealing" data-stage={stage}>
-      {stage < 5 ? (
-        <div className="lc-sealing-stage">
-          <EnvelopeArt design={design} from={sender} to={recipient} side="back" headroom={236}
-            flap={stage >= 3 ? 'closed' : 'open'} letter={stage === 0 ? 'flat' : stage === 1 ? 'out' : 'in'} seal={stage >= 4 ? 'pressed' : 'none'} />
-        </div>
-      ) : (
-        <div className="lc-sealing-done">
-          <div className="lc-env is-md"><EnvelopeArt design={design} from={sender} to={recipient} side="front" title={t('composer.envelope.front')} /></div>
-          <div className="lc-env is-md"><EnvelopeArt design={design} from={sender} to={recipient} side="back" seal="pressed" title={t('composer.envelope.back')} /></div>
-        </div>
-      )}
-      <p className="lc-sealing-caption" aria-live="polite">{t(caption)}</p>
-      {stage === 5 && !reduced() && <button type="button" className="lc-link is-light" onClick={() => setRun(r => r + 1)}>{t('composer.review.replay')}</button>}
-    </div>
-  )
-}
-
 // ---------- the composer proper ----------
 function Composer({ sender, recipient, initial, onDone, onCancel, draft }: LetterComposerProps & { draft: Draft | null }) {
   const t = useT()
@@ -230,6 +200,13 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const latest = useRef({ design, originals, sepia })
   latest.current = { design, originals, sepia }
   const done = useRef(false)
+  // the review step: true once the sealing ceremony has run and the wax has set
+  const [sealed, setSealed] = useState(false)
+  const reviewActions = useRef<HTMLDivElement>(null)
+  const onSealed = useCallback(() => {
+    setSealed(true)
+    window.setTimeout(() => reviewActions.current?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }), 1100)
+  }, [])
 
   const update = useCallback((fn: (d: LetterDesign) => LetterDesign) => {
     setDesign(d => { const n = fn(d); latest.current = { ...latest.current, design: n }; return n })
@@ -254,6 +231,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
 
   const go = (s: number) => {
     setStep(Math.max(0, Math.min(3, s)))
+    setSealed(false)
     if (s !== 1) setMode('type')
     requestAnimationFrame(() => {
       const el = topRef.current
@@ -537,7 +515,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         )}
         {step === 3 && (
           <div className="lc-desk-main is-review">
-            <SealingScene design={design} sender={sender} recipient={recipient} />
+            <SealingStep design={design} sender={sender} recipient={recipient} disabled={isEmpty} onSealed={onSealed} />
             <div className="lc-review-card">
               <h3>{t('composer.review.title')}</h3>
               <dl>
@@ -548,9 +526,9 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
               </dl>
               {isEmpty && <p className="lc-hint is-error" role="alert">{t('composer.review.empty')}</p>}
               <p className="lc-hint">{t('composer.review.note')}</p>
-              <div className="lc-review-actions">
+              <div className="lc-review-actions" ref={reviewActions}>
                 <button type="button" className="lc-btn is-quiet" onClick={() => go(1)}>{t('composer.review.back')}</button>
-                <button type="button" className="lc-btn is-primary" disabled={isEmpty} onClick={finish}>{t('composer.review.confirm')}</button>
+                {sealed && <button type="button" className="lc-btn is-primary" disabled={isEmpty} onClick={finish}>{t('composer.seal3d.post')}</button>}
               </div>
             </div>
           </div>

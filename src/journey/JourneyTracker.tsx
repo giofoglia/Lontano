@@ -1,7 +1,7 @@
 // The centerpiece: a live antique map on which a letter crawls towards its reader.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Map as MlMap, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource, type LngLatLike } from 'maplibre-gl'
+import { Map as MlMap, Marker, LngLatBounds, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type LngLatLike } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './journey.css'
@@ -13,6 +13,7 @@ import { CompactTracker } from './CompactTracker'
 import { fmtDateTime, fmtKm, splitCountdown } from './format'
 import { sunAt } from './geo'
 import { pointAtKm, positionAt, travelledCoords } from './position'
+import { CourierSprite, SPRITE_ANCHOR, SPRITE_H, SPRITE_W } from './sprites'
 import { TRANSPORTS } from './transports'
 import { MAP_COLORS, vintageStyle } from './vintageStyle'
 
@@ -54,6 +55,37 @@ function followZoom(map: MlMap, mode: TransportId, lon: number, lat: number): nu
 }
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** The sprite on the map: 104 px wide at full size, smaller when the map is zoomed far out or on a phone. */
+const MARKER_W = 104
+function markerScale(map: MlMap, mode: TransportId, following: boolean): number {
+  const top = map.getContainer().clientWidth < 520 ? 0.8 : 1
+  const z = map.getZoom(), ref = FOLLOW_ZOOM[mode]
+  const k = following ? 1 : Math.max(0, Math.min(1, (z - (ref - 4)) / 3.2))
+  const closer = Math.max(0, Math.min(1, (z - ref) / 1.5))
+  return Math.round(top * (0.6 + 0.4 * k + 0.12 * closer) * 100) / 100
+}
+
+/** What the courier leaves behind for a moment: wake at sea, dust on the road, a thin streak in the air. */
+const TRAIL_PX = 110
+const TRAIL_RGB: Record<'land' | 'sea' | 'air', string> = { land: '150,112,62', sea: '252,250,240', air: '70,52,36' }
+const trailGradient = (medium: 'land' | 'sea' | 'air'): ExpressionSpecification => [
+  'interpolate', ['linear'], ['line-progress'],
+  0, `rgba(${TRAIL_RGB[medium]},0)`, 0.6, `rgba(${TRAIL_RGB[medium]},${medium === 'sea' ? 0.5 : 0.28})`, 1, `rgba(${TRAIL_RGB[medium]},${medium === 'sea' ? 0.95 : 0.6})`,
+]
+function trailCoords(journey: Journey, km: number, map: MlMap): number[][] {
+  const head = pointAtKm(journey, km)
+  const kmPerPx = (78271.517 * Math.cos((head.lat * Math.PI) / 180)) / Math.pow(2, map.getZoom()) / 1000
+  const tail = Math.min(km, kmPerPx * TRAIL_PX)
+  if (tail <= 0) return []
+  const out: number[][] = []
+  const N = 16
+  for (let i = 0; i <= N; i++) {
+    const p = i === N ? head : pointAtKm(journey, km - tail + (tail * i) / N)
+    out.push([p.lon, p.lat])
+  }
+  return out
+}
 
 function routeBounds(j: Journey, from: User, to: User): LngLatBounds {
   const b = new LngLatBounds()
@@ -116,6 +148,9 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const [markerEl, setMarkerEl] = useState<HTMLElement | null>(null)
   const [shown, setShown] = useState({ leg: pos.legIndex, west: pos.bearing > 180 })
   const [failed, setFailed] = useState(false)
+  const holderRef = useRef<HTMLElement | null>(null)
+  const trailMedium = useRef('')
+  const onScreen = useRef(true)
 
   const bounds = useMemo(() => routeBounds(journey, from, to), [journey, from, to])
 
@@ -133,11 +168,25 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
         features: travelledCoords(journey, km).map(c => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } })),
       })
     }
+    const legMode = journey.legs[p.legIndex]?.mode ?? 'foot'
+    if (readyRef.current) {
+      const trail = map.getSource('lj-trail') as GeoJSONSource | undefined
+      if (trail) {
+        const medium = TRANSPORTS[legMode].medium
+        if (trailMedium.current !== medium && map.getLayer('lj-trail-line')) {
+          trailMedium.current = medium
+          map.setPaintProperty('lj-trail-line', 'line-gradient', trailGradient(medium))
+          map.setPaintProperty('lj-trail-line', 'line-width', medium === 'sea' ? 11 : medium === 'air' ? 4 : 9)
+        }
+        const c = km >= journey.totalKm ? [] : trailCoords(journey, km, map)
+        trail.setData({ type: 'FeatureCollection', features: c.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }] : [] })
+      }
+    }
+    holderRef.current?.style.setProperty('--lj-ms', String(markerScale(map, legMode, followRef.current)))
     const west = p.bearing > 180
     setShown(s => (s.leg === p.legIndex && s.west === west ? s : { leg: p.legIndex, west }))
     if (camera && followRef.current && !map.isMoving()) {
-      const mode = journey.legs[p.legIndex]?.mode ?? 'foot'
-      const want = followZoom(map, mode, p.lon, p.lat)
+      const want = followZoom(map, legMode, p.lon, p.lat)
       // drift the zoom as coasts approach or recede, unless the reader chose a zoom
       if (!gliding && !userZoomRef.current && Math.abs(want - map.getZoom()) > 0.7) map.easeTo({ center: [p.lon, p.lat], zoom: want, duration: 2600 })
       else map.jumpTo({ center: [p.lon, p.lat] })
@@ -184,7 +233,19 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     holder.className = 'lj-marker-holder'
     const p0 = pointAtKm(journey, shownKm.current)
     markerRef.current = new Marker({ element: holder, anchor: 'center' }).setLngLat([p0.lon, p0.lat]).addTo(map)
+    holderRef.current = holder
     setMarkerEl(holder)
+    // the sprite grows as the map closes in, and the trail keeps its length on screen
+    map.on('zoom', () => {
+      const p = pointAtKm(journey, shownKm.current)
+      const mode = journey.legs[p.legIndex]?.mode ?? 'foot'
+      holder.style.setProperty('--lj-ms', String(markerScale(map, mode, followRef.current)))
+      if (!readyRef.current || shownKm.current >= journey.totalKm) return
+      const c = trailCoords(journey, shownKm.current, map)
+      ;(map.getSource('lj-trail') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: c.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }] : [] })
+    })
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => { onScreen.current = es[es.length - 1].isIntersecting }) : null
+    io?.observe(el)
 
     let introTimer = 0
     let antsTimer = 0
@@ -207,6 +268,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       map.addSource('lj-route', { type: 'geojson', data: { type: 'FeatureCollection', features: legFeatures } })
       map.addSource('lj-done', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource('lj-stops', { type: 'geojson', data: { type: 'FeatureCollection', features: stops } })
+      map.addSource('lj-trail', { type: 'geojson', lineMetrics: true, data: { type: 'FeatureCollection', features: [] } })
 
       const round = { 'line-cap': 'round' as const, 'line-join': 'round' as const }
       map.addLayer({ id: 'lj-route-halo', type: 'line', source: 'lj-route', layout: round, paint: { 'line-color': '#f6ecd4', 'line-width': 6, 'line-opacity': 0.55, 'line-blur': 2 } })
@@ -215,6 +277,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       map.addLayer({ id: 'lj-route-air', type: 'line', source: 'lj-route', filter: ['==', ['get', 'medium'], 'air'], layout: round, paint: { 'line-color': MAP_COLORS.ink, 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [0.1, 3.4] } })
       map.addLayer({ id: 'lj-route-ants', type: 'line', source: 'lj-route', layout: { 'line-join': 'round' }, paint: { 'line-color': MAP_COLORS.wax, 'line-width': 2.2, 'line-opacity': 0.42, 'line-dasharray': ANTS[0] } })
       map.addLayer({ id: 'lj-done-halo', type: 'line', source: 'lj-done', layout: round, paint: { 'line-color': '#f6ecd4', 'line-width': 6.5, 'line-opacity': 0.8, 'line-blur': 1 } })
+      map.addLayer({ id: 'lj-trail-line', type: 'line', source: 'lj-trail', layout: round, paint: { 'line-width': 9, 'line-blur': 3, 'line-gradient': trailGradient('land') } })
       map.addLayer({ id: 'lj-done-line', type: 'line', source: 'lj-done', layout: round, paint: { 'line-color': MAP_COLORS.wax, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 2.4, 10, 3.4] } })
       map.addLayer({
         id: 'lj-stops-ring', type: 'circle', source: 'lj-stops',
@@ -266,7 +329,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       if (!reducedMotion()) {
         let step = 0
         antsTimer = window.setInterval(() => {
-          if (document.hidden || !map.getLayer('lj-route-ants')) return
+          if (document.hidden || !onScreen.current || !map.getLayer('lj-route-ants')) return
           step = (step + 1) % ANTS.length
           map.setPaintProperty('lj-route-ants', 'line-dasharray', ANTS[step])
         }, 90)
@@ -291,6 +354,9 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       cancelAnimationFrame(animRef.current)
       glideRef.current = null
       ro?.disconnect()
+      io?.disconnect()
+      holderRef.current = null
+      trailMedium.current = ''
       readyRef.current = false
       markerRef.current?.remove()
       markerRef.current = null
@@ -525,17 +591,37 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   )
 }
 
+/** The courier on the map: an animated engraving standing on the letter's true position (the wax pin). */
 function LetterMarker({ mode, west, resting, night }: { mode: TransportId; west: boolean; resting: boolean; night: boolean }) {
-  const Icon = TRANSPORTS[mode].icon
   const medium = TRANSPORTS[mode].medium
+  const anchor = SPRITE_ANCHOR[mode]
+  const box = useRef<HTMLDivElement>(null)
+  const k = MARKER_W / SPRITE_W
+  // nothing moves while the marker is off screen or the tab is hidden
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let seen = true
+    const update = () => el.classList.toggle('ljs-paused', !seen || document.hidden)
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; update() }) : null
+    io?.observe(el)
+    document.addEventListener('visibilitychange', update)
+    return () => { io?.disconnect(); document.removeEventListener('visibilitychange', update) }
+  }, [])
   return (
     <div className={`lj-letter lj-m-${mode} lj-med-${medium}${resting ? ' lj-rest' : ''}${night ? ' lj-lantern' : ''}`}>
       <span className="lj-letter-pulse" />
-      <span className="lj-letter-pin" />
-      <div className="lj-letter-body" style={{ transform: `scaleX(${west ? -1 : 1})` }}>
-        <div className="lj-letter-fx" aria-hidden="true"><i /><i /><i /></div>
-        <div className="lj-letter-icon"><Icon size={38} /></div>
+      <div className="lj-letter-scale">
+        <span className="lj-letter-shadow" />
+        <div ref={box} className="lj-letter-body"
+          style={{ width: MARKER_W, height: SPRITE_H * k, left: -anchor.x * k, top: -anchor.y * k, transform: `scaleX(${west ? -1 : 1})` }}>
+          <span className="lj-letter-halo" />
+          <div className="lj-letter-lift">
+            <CourierSprite key={mode} mode={mode} motion={resting ? 'resting' : 'moving'} size={SPRITE_H * k} />
+          </div>
+        </div>
       </div>
+      <span className="lj-letter-pin" />
     </div>
   )
 }

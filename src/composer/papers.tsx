@@ -1,244 +1,246 @@
+import { useMemo } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { LetterDesign } from '../types'
-import { MARGIN_TOP, MARGIN_X, PAGE_W, hash, luminance, rng, shade } from './geometry'
+import { MARGIN_TOP, MARGIN_X, PAGE_W, hash, luminance, shade } from './geometry'
+import './stationery.css'
+import { GRAIN_TILE, MARBLE_TILE, MOTTLE_H, MOTTLE_W, cssUrl, useTex } from './paper/textures'
+import type { GrainKind, MottleKind } from './paper/textures'
+import { fringeClip, sheetClip } from './paper/edges'
+import type { EdgeKind, EdgeSpec, Side } from './paper/edges'
+import { PaperBack, PaperDecor, Watermark } from './paper/decor'
 
 export type PaperPattern = 'plain' | 'lined' | 'grid' | 'dots' | 'laid' | 'staves'
 export type PaperEdge = 'straight' | 'deckle' | 'scalloped'
+export type PaperFamily = 'everyday' | 'luxury' | 'aged' | 'travel' | 'work' | 'occasions' | 'rough'
 
 export interface PaperDef {
   id: string
   nameKey: string
+  family: PaperFamily
   color: string
   pattern: PaperPattern
   ruleColor?: string
+  /** the edge all round; `edges` overrides single sides (torn, perforated, spiral...) */
   edge: PaperEdge
-  texture: 'fine' | 'fibre' | 'rough' | 'crinkle'
+  edges?: Partial<Record<Side, EdgeKind>>
+  /** the surface of the stock */
+  grain: GrainKind
+  /** slow unevenness of tone: ageing, foxing, tea, smudges */
+  mottle?: MottleKind
   /** extra space above the text (letterheads, forms) */
   extraTop?: number
   /** extra left margin (notebook margin line) */
   extraLeft?: number
+  extraRight?: number
   marginLine?: string
-  frame?: 'airmail' | 'mourning'
-  stains?: boolean
-  decoration?: 'floral' | 'telegram' | 'hotel' | 'flecks'
+  marginDouble?: boolean
+  /** printed or painted artwork drawn over the stock */
+  decoration?: string
+  /** something on the other side of the sheet showing through */
+  back?: string
+  watermark?: 'posthorn' | 'bond'
+  /** gilded edge all round */
+  gilt?: boolean
+  /** marbled band round the sheet: palette name */
+  marbled?: string
+  /** rounded corners, for cards */
+  radius?: number
+  /** how much of the desk shows through a very thin sheet, 0..1 */
+  sheer?: number
+  /** darkened, handled edges, 0..1 */
+  worn?: number
+  /** initial printed on a monogram letterhead */
+  monogram?: string
+  /** set by the text metrics: how the writing takes to the paper */
+  ink?: 'pen' | 'type'
 }
 
+export const PAPER_FAMILIES: { id: PaperFamily; nameKey: string }[] = [
+  { id: 'everyday', nameKey: 'composer.paperfam.everyday' },
+  { id: 'luxury', nameKey: 'composer.paperfam.luxury' },
+  { id: 'aged', nameKey: 'composer.paperfam.aged' },
+  { id: 'travel', nameKey: 'composer.paperfam.travel' },
+  { id: 'work', nameKey: 'composer.paperfam.work' },
+  { id: 'occasions', nameKey: 'composer.paperfam.occasions' },
+  { id: 'rough', nameKey: 'composer.paperfam.rough' },
+]
+
+const p = (id: string, key: string, family: PaperFamily, color: string, grain: GrainKind, rest: Partial<PaperDef> = {}): PaperDef =>
+  ({ id, nameKey: 'composer.paper.' + key, family, color, grain, pattern: 'plain', edge: 'straight', ...rest })
+
 export const PAPERS: PaperDef[] = [
-  { id: 'cream-laid', nameKey: 'composer.paper.creamLaid', color: '#f6eedb', pattern: 'laid', edge: 'straight', texture: 'fine' },
-  { id: 'parchment', nameKey: 'composer.paper.parchment', color: '#e9d6a8', pattern: 'plain', edge: 'deckle', texture: 'rough', stains: true },
-  { id: 'airmail', nameKey: 'composer.paper.airmail', color: '#e7eef4', pattern: 'plain', edge: 'straight', texture: 'fine', frame: 'airmail' },
-  { id: 'notebook', nameKey: 'composer.paper.notebook', color: '#fbf9f0', pattern: 'lined', ruleColor: '#9db7d6', edge: 'straight', texture: 'fine', marginLine: '#d98d8d', extraLeft: 26 },
-  { id: 'graph', nameKey: 'composer.paper.graph', color: '#f6f7ee', pattern: 'grid', ruleColor: '#a9c7b4', edge: 'straight', texture: 'fine' },
-  { id: 'onion', nameKey: 'composer.paper.onion', color: '#f3f1e6', pattern: 'plain', edge: 'straight', texture: 'crinkle' },
-  { id: 'kraft', nameKey: 'composer.paper.kraft', color: '#c9a877', pattern: 'plain', edge: 'straight', texture: 'fibre' },
-  { id: 'rose', nameKey: 'composer.paper.rose', color: '#f4dcd8', pattern: 'laid', edge: 'scalloped', texture: 'fine' },
-  { id: 'mourning', nameKey: 'composer.paper.mourning', color: '#f3f0e8', pattern: 'plain', edge: 'straight', texture: 'fine', frame: 'mourning' },
-  { id: 'floral', nameKey: 'composer.paper.floral', color: '#f7f0df', pattern: 'plain', edge: 'straight', texture: 'fine', decoration: 'floral', extraTop: 48 },
-  { id: 'telegram', nameKey: 'composer.paper.telegram', color: '#eedfa9', pattern: 'lined', ruleColor: '#b9935f', edge: 'straight', texture: 'fibre', decoration: 'telegram', extraTop: 84 },
-  { id: 'hotel', nameKey: 'composer.paper.hotel', color: '#f4efe2', pattern: 'plain', edge: 'straight', texture: 'fine', decoration: 'hotel', extraTop: 84 },
-  { id: 'deckle', nameKey: 'composer.paper.deckle', color: '#eee5d0', pattern: 'plain', edge: 'deckle', texture: 'rough', decoration: 'flecks' },
-  { id: 'music', nameKey: 'composer.paper.music', color: '#f5efdc', pattern: 'staves', ruleColor: '#6f6453', edge: 'straight', texture: 'fine' },
-  { id: 'ledger', nameKey: 'composer.paper.ledger', color: '#e9efe0', pattern: 'lined', ruleColor: '#8fae9a', edge: 'straight', texture: 'fine', marginLine: '#c98f8f', extraLeft: 26 },
+  // ----- everyday -----
+  p('cream-laid', 'creamLaid', 'everyday', '#f5edd9', 'laid', { watermark: 'posthorn', mottle: 'soft' }),
+  p('white-wove', 'whiteWove', 'everyday', '#f8f6ee', 'wove', { mottle: 'soft' }),
+  p('ivory-wove', 'ivoryWove', 'everyday', '#f3e9cf', 'wove', { mottle: 'soft' }),
+  p('dove-grey', 'doveGrey', 'everyday', '#dcdcd6', 'laid', { mottle: 'soft' }),
+  p('azure-laid', 'azureLaid', 'everyday', '#d5e1ea', 'laid', { mottle: 'soft', watermark: 'posthorn' }),
+  p('rose', 'rose', 'everyday', '#f3dcd7', 'laid', { edge: 'scalloped', mottle: 'soft' }),
+  p('sage-linen', 'sageLinen', 'everyday', '#dfe5d2', 'linen', { mottle: 'soft' }),
+  // ----- luxury -----
+  p('cotton-rag', 'cottonRag', 'luxury', '#f7f3e8', 'rag', { edge: 'deckle', mottle: 'soft' }),
+  p('deckle', 'deckle', 'luxury', '#eee5d0', 'handmade', { edge: 'deckle', decoration: 'inclusions', mottle: 'soft' }),
+  p('gilt-card', 'giltCard', 'luxury', '#f6efdc', 'card', { gilt: true, radius: 7, decoration: 'giltrule', mottle: 'soft' }),
+  p('embossed', 'embossed', 'luxury', '#f4efe3', 'rag', { decoration: 'emboss', mottle: 'soft' }),
+  p('monogram', 'monogram', 'luxury', '#f3ecda', 'laid', { decoration: 'monogram', extraTop: 86, mottle: 'soft' }),
+  p('marbled', 'marbled', 'luxury', '#f4ecd8', 'wove', { marbled: 'blue', mottle: 'soft' }),
+  p('floral', 'floral', 'luxury', '#f7f0df', 'wove', { decoration: 'floral-rose', extraTop: 48, mottle: 'soft' }),
+  p('floral-violet', 'floralViolet', 'luxury', '#f5f0e4', 'wove', { decoration: 'floral-violet', extraTop: 30, mottle: 'soft' }),
+  p('floral-meadow', 'floralMeadow', 'luxury', '#f6f1df', 'rag', { decoration: 'floral-meadow', mottle: 'soft' }),
+  p('floral-wisteria', 'floralWisteria', 'luxury', '#f4f0e6', 'wove', { decoration: 'floral-wisteria', extraTop: 44, mottle: 'soft' }),
+  // ----- aged -----
+  p('parchment', 'parchment', 'aged', '#e8d5a6', 'vellum', { edge: 'deckle', mottle: 'parchment', worn: 1 }),
+  p('vellum', 'vellum', 'aged', '#ece2c6', 'vellum', { mottle: 'vellum', radius: 4, worn: 0.4 }),
+  p('tea-stained', 'teaStained', 'aged', '#ead9b4', 'wove', { mottle: 'tea', worn: 0.8 }),
+  p('foxed', 'foxed', 'aged', '#eadfc2', 'laid', { mottle: 'foxed', worn: 0.9, edges: { bottom: 'deckle' } }),
+  p('sea-chart', 'seaChart', 'aged', '#e6dcc0', 'rag', { mottle: 'aged', back: 'chart', worn: 0.7, edges: { right: 'torn', bottom: 'torn' } }),
+  // ----- travel -----
+  p('airmail', 'airmail', 'travel', '#dfe9f1', 'wove', { decoration: 'airmail', extraTop: 18, sheer: 0.05 }),
+  p('onion', 'onion', 'travel', '#f2f0e4', 'onion', { sheer: 0.13, mottle: 'crinkle' }),
+  p('hotel', 'hotel', 'travel', '#f4efe2', 'laid', { decoration: 'hotel', extraTop: 84, mottle: 'soft' }),
+  p('hotel-paris', 'hotelParis', 'travel', '#f1ede0', 'wove', { decoration: 'hotel-paris', extraTop: 104, mottle: 'soft' }),
+  p('hotel-venice', 'hotelVenice', 'travel', '#f3ead2', 'laid', { decoration: 'hotel-venice', extraTop: 108, mottle: 'soft' }),
+  p('hotel-alexandria', 'hotelAlexandria', 'travel', '#efe9d6', 'wove', { decoration: 'hotel-alexandria', extraTop: 104, mottle: 'soft' }),
+  p('steamship', 'steamship', 'travel', '#eef0ea', 'wove', { decoration: 'steamship', extraTop: 112, mottle: 'soft' }),
+  p('telegram', 'telegram', 'travel', '#eedfa9', 'pulp', { pattern: 'lined', ruleColor: '#b9935f', decoration: 'telegram', extraTop: 84, mottle: 'pulp' }),
+  p('rail-telegraph', 'railTelegraph', 'travel', '#e9d9b6', 'pulp', { pattern: 'lined', ruleColor: '#8a6a4a', decoration: 'rail-telegraph', extraTop: 128, mottle: 'pulp', edges: { top: 'perf' } }),
+  p('cafe', 'cafe', 'travel', '#f2e7cf', 'wove', { decoration: 'cafe', extraTop: 96, mottle: 'soft' }),
+  p('postcard', 'postcard', 'travel', '#efe4c8', 'card', { decoration: 'postcard', extraTop: 150, radius: 5, mottle: 'aged', worn: 0.5 }),
+  // ----- work and school -----
+  p('notebook', 'notebook', 'work', '#fbf9f0', 'wove', { pattern: 'lined', ruleColor: '#8fb0d8', marginLine: '#d77f84', extraLeft: 26, extraTop: 14, edges: { left: 'spiral' } }),
+  p('graph', 'graph', 'work', '#f6f7ee', 'wove', { pattern: 'grid', ruleColor: '#9cc3ad', edges: { top: 'perf' } }),
+  p('ledger', 'ledger', 'work', '#e6eedd', 'wove', { pattern: 'lined', ruleColor: '#7fa38d', marginLine: '#c98383', marginDouble: true, extraLeft: 26, extraTop: 34, decoration: 'ledger', mottle: 'soft' }),
+  p('accounting', 'accounting', 'work', '#f4f1e1', 'wove', { pattern: 'lined', ruleColor: '#8fb3a6', extraLeft: 34, extraTop: 44, decoration: 'accounting', mottle: 'soft' }),
+  p('typewriter-bond', 'typewriterBond', 'work', '#f7f5ec', 'linen', { watermark: 'bond' }),
+  p('carbon-copy', 'carbonCopy', 'work', '#f4e7a6', 'onion', { decoration: 'carbon', mottle: 'carbon', sheer: 0.07 }),
+  p('music', 'music', 'work', '#f5efdc', 'wove', { pattern: 'staves', ruleColor: '#5f5646', decoration: 'music', mottle: 'soft' }),
+  p('legal-pad', 'legalPad', 'work', '#f6eba0', 'wove', { pattern: 'lined', ruleColor: '#7d9fc4', marginLine: '#cf6b66', marginDouble: true, extraLeft: 30, extraTop: 30, edges: { top: 'perf' } }),
+  // ----- occasions -----
+  p('mourning', 'mourning', 'occasions', '#f3f0e8', 'wove', { decoration: 'mourning' }),
+  p('wedding', 'wedding', 'occasions', '#f8f2e2', 'rag', { decoration: 'wedding', extraTop: 54, mottle: 'soft' }),
+  p('birth-pink', 'birthPink', 'occasions', '#f8e4e3', 'wove', { edge: 'scalloped', decoration: 'birth-pink', extraTop: 62 }),
+  p('birth-blue', 'birthBlue', 'occasions', '#e0ebf3', 'wove', { edge: 'scalloped', decoration: 'birth-blue', extraTop: 62 }),
+  p('christmas', 'christmas', 'occasions', '#f6f1e2', 'wove', { decoration: 'christmas', extraTop: 50, mottle: 'soft' }),
+  p('love-ribbon', 'loveRibbon', 'occasions', '#f6dcda', 'laid', { edge: 'scalloped', decoration: 'love-ribbon', extraTop: 60 }),
+  p('spring', 'spring', 'occasions', '#f4f2e4', 'wove', { decoration: 'spring', extraTop: 52, mottle: 'soft' }),
+  p('summer', 'summer', 'occasions', '#f7f0d8', 'rag', { decoration: 'summer', mottle: 'soft' }),
+  p('autumn', 'autumn', 'occasions', '#f3e8cf', 'rag', { decoration: 'autumn', extraTop: 30, mottle: 'soft' }),
+  p('winter', 'winter', 'occasions', '#eef1ee', 'wove', { decoration: 'winter', extraTop: 52 }),
+  // ----- rough -----
+  p('kraft', 'kraft', 'rough', '#c8a674', 'kraft', { mottle: 'kraft' }),
+  p('butcher', 'butcher', 'rough', '#e3c9ad', 'pulp', { mottle: 'pulp', edges: { top: 'torn', bottom: 'pinked' } }),
+  p('book-page', 'bookPage', 'rough', '#eee2c4', 'pulp', { mottle: 'aged', back: 'book', worn: 0.8, edges: { left: 'torn' } }),
+  p('map-back', 'mapBack', 'rough', '#ebe5d0', 'wove', { mottle: 'aged', back: 'map', worn: 0.6 }),
+  p('wallpaper', 'wallpaper', 'rough', '#dfe3d0', 'pulp', { mottle: 'aged', decoration: 'wallpaper', worn: 0.7, edges: { top: 'torn', right: 'torn', bottom: 'torn', left: 'torn' } }),
 ]
 
 export const CUSTOM_PAPER_DEFAULT: NonNullable<LetterDesign['customPaper']> = { color: '#e6ecd9', pattern: 'dots', edge: 'scalloped' }
 
+/** Some papers carry a parameter after a colon in their stored id (the initial of a monogram letterhead). */
+export function paperBaseId(paperId: string) {
+  const i = paperId.indexOf(':')
+  return i < 0 ? paperId : paperId.slice(0, i)
+}
+/** The id to store when a paper is picked: adds the sender's initial to the monogram letterhead. */
+export function paperIdFor(paper: PaperDef, senderName?: string) {
+  if (paper.decoration !== 'monogram') return paper.id
+  const ini = (senderName ?? '').trim().slice(0, 1).toUpperCase()
+  return ini ? paper.id + ':' + ini : paper.id
+}
+
+const resolved = new Map<string, PaperDef>()
+
+/** The paper of a letter. Returns the same object for the same paper, so it is safe to memoise on. */
 export function resolvePaper(design: Pick<LetterDesign, 'paperId' | 'customPaper'>): PaperDef {
   if (design.paperId === 'custom') {
     const c = design.customPaper ?? CUSTOM_PAPER_DEFAULT
-    const dark = luminance(c.color) < 0.45
-    return {
-      id: 'custom', nameKey: 'composer.paper.custom', color: c.color, pattern: c.pattern, edge: c.edge,
-      texture: c.edge === 'deckle' ? 'rough' : 'fine',
-      ruleColor: dark ? shade(c.color, 0.28) : shade(c.color, -0.26),
-    }
-  }
-  return PAPERS.find(p => p.id === design.paperId) ?? PAPERS[0]
-}
-
-export function paperTop(p: PaperDef) { return MARGIN_TOP + (p.extraTop ?? 0) }
-export function paperLeft(p: PaperDef) { return MARGIN_X + (p.extraLeft ?? 0) }
-
-// ---------- textures (SVG feTurbulence, as tiled data URIs) ----------
-const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
-const noise = (freq: string, oct: number, matrix: string, size = 280) => svgUrl(
-  `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='${oct}' seed='7' stitchTiles='stitch'/><feColorMatrix values='${matrix}'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`)
-
-const TEXTURES: Record<PaperDef['texture'], string> = {
-  fine: noise('.85', 3, '0 0 0 0 .35  0 0 0 0 .24  0 0 0 0 .1  0 0 0 .5 -.14'),
-  fibre: `${noise('.03 .5', 3, '0 0 0 0 .3  0 0 0 0 .18  0 0 0 0 .05  0 0 0 .5 -.22')}, ${noise('.9', 2, '0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .1  0 0 0 .6 -.16')}`,
-  rough: `${noise('.035', 4, '0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .1  0 0 0 .8 -.34', 400)}, ${noise('.7', 3, '0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .08  0 0 0 .7 -.2')}`,
-  crinkle: `${noise('.02 .03', 2, '0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .45  0 0 0 .8 -.36', 400)}, ${noise('1.1', 2, '0 0 0 0 .4  0 0 0 0 .4  0 0 0 0 .3  0 0 0 .4 -.1')}`,
-}
-
-// ---------- edges ----------
-export function edgePath(edge: PaperEdge, w: number, h: number, seed = 1): string | undefined {
-  if (edge === 'straight') return undefined
-  if (edge === 'deckle') {
-    const r = rng(seed * 977 + Math.round(h))
-    const pts: string[] = []
-    const j = () => (r() * r()) * 5.5
-    const step = 9
-    for (let x = 0; x <= w; x += step) pts.push(`${x.toFixed(1)},${j().toFixed(1)}`)
-    for (let y = step; y <= h; y += step) pts.push(`${(w - j()).toFixed(1)},${y.toFixed(1)}`)
-    for (let x = w - step; x >= 0; x -= step) pts.push(`${x.toFixed(1)},${(h - j()).toFixed(1)}`)
-    for (let y = h - step; y > 0; y -= step) pts.push(`${j().toFixed(1)},${y.toFixed(1)}`)
-    return `path('M${pts.join('L')}Z')`
-  }
-  // scalloped
-  const d = 5
-  const nx = Math.round((w - 2 * d) / 20), ny = Math.round((h - 2 * d) / 20)
-  const cx = (w - 2 * d) / nx, cy = (h - 2 * d) / ny
-  let p = `M${d},${d}`
-  for (let i = 0; i < nx; i++) p += `a${cx / 2},${d} 0 0 1 ${cx},0`
-  for (let i = 0; i < ny; i++) p += `a${d},${cy / 2} 0 0 1 0,${cy}`
-  for (let i = 0; i < nx; i++) p += `a${cx / 2},${d} 0 0 1 ${-cx},0`
-  for (let i = 0; i < ny; i++) p += `a${d},${cy / 2} 0 0 1 0,${-cy}`
-  return `path('${p}Z')`
-}
-
-// ---------- pattern layer ----------
-function patternStyle(p: PaperDef, lh: number, baseY: number, ruleW: number): CSSProperties | undefined {
-  const rule = p.ruleColor ?? 'rgba(90,70,40,.3)'
-  const y0 = baseY + 5
-  switch (p.pattern) {
-    case 'lined':
-      return {
-        top: y0 - lh, bottom: 26, left: 0, right: 0,
-        backgroundImage: `linear-gradient(to bottom, ${rule} 0, ${rule} ${ruleW}px, transparent ${ruleW}px)`,
-        backgroundSize: `100% ${lh}px`,
+    const key = `custom|${c.color}|${c.pattern}|${c.edge}`
+    let def = resolved.get(key)
+    if (!def) {
+      const dark = luminance(c.color) < 0.45
+      def = {
+        id: 'custom', nameKey: 'composer.paper.custom', family: 'everyday', color: c.color, pattern: c.pattern, edge: c.edge,
+        grain: c.pattern === 'laid' ? 'laid' : c.edge === 'deckle' ? 'rag' : 'wove',
+        mottle: dark ? undefined : 'soft',
+        ruleColor: dark ? shade(c.color, 0.28) : shade(c.color, -0.3),
       }
+      if (resolved.size > 200) resolved.clear()
+      resolved.set(key, def)
+    }
+    return def
+  }
+  const base = paperBaseId(design.paperId)
+  const def = PAPERS.find(x => x.id === base) ?? PAPERS[0]
+  if (base === design.paperId) return def
+  let withParam = resolved.get(design.paperId)
+  if (!withParam) { withParam = { ...def, monogram: design.paperId.slice(base.length + 1, base.length + 2) }; resolved.set(design.paperId, withParam) }
+  return withParam
+}
+
+export function paperTop(pp: PaperDef) { return MARGIN_TOP + (pp.extraTop ?? 0) }
+export function paperLeft(pp: PaperDef) { return MARGIN_X + (pp.extraLeft ?? 0) }
+export function paperRight(pp: PaperDef) { return MARGIN_X + (pp.extraRight ?? 0) }
+
+function edgeSpec(pp: PaperDef): EdgeSpec {
+  const e = pp.edge
+  return { top: e, right: e, bottom: e, left: e, ...pp.edges }
+}
+
+/** Kept for callers that only know the three classic edges. */
+export function edgePath(edge: PaperEdge, w: number, h: number, seed = 1): string | undefined {
+  return sheetClip({ top: edge, right: edge, bottom: edge, left: edge }, w, h, seed)
+}
+
+// ---------- ruled patterns ----------
+const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+/** how far below the text baseline a ruled line sits */
+const RULE_DROP = 3.5
+/** printed rules are never perfectly even: a slow change of ink density along the line */
+const UNEVEN = 'linear-gradient(90deg, rgba(0,0,0,.82), #000 9%, rgba(0,0,0,.74) 23%, rgba(0,0,0,.96) 38%, rgba(0,0,0,.8) 52%, #000 66%, rgba(0,0,0,.72) 81%, rgba(0,0,0,.94))'
+
+function patternStyle(pp: PaperDef, lh: number, baseY: number, thumb: boolean): CSSProperties | undefined {
+  const rule = pp.ruleColor ?? 'rgba(90,70,40,.34)'
+  const y0 = baseY + RULE_DROP
+  const w = thumb ? 4 : 1.15
+  const line = (dir: string) => `linear-gradient(${dir}, transparent 0, ${rule} ${thumb ? 0 : 0.35}px, ${rule} ${w}px, transparent ${w + (thumb ? 0 : 0.4)}px)`
+  const mask: CSSProperties = thumb ? {} : { maskImage: UNEVEN, WebkitMaskImage: UNEVEN }
+  switch (pp.pattern) {
+    case 'lined':
+      return { top: y0 - lh, bottom: 30, left: 0, right: 0, backgroundImage: line('to bottom'), backgroundSize: `100% ${lh}px`, opacity: 0.82, ...mask }
     case 'grid': {
       const g = lh / 2
       return {
-        inset: 0,
-        backgroundImage: `linear-gradient(to bottom, ${rule} 0, ${rule} ${ruleW}px, transparent ${ruleW}px), linear-gradient(to right, ${rule} 0, ${rule} ${ruleW}px, transparent ${ruleW}px)`,
-        backgroundSize: `${g}px ${g}px`,
-        backgroundPosition: `${paperLeft(p) % g}px ${y0 % g}px`,
-        opacity: 0.75,
+        inset: 0, backgroundImage: `${line('to bottom')}, ${line('to right')}`, backgroundSize: `${g}px ${g}px`,
+        backgroundPosition: `${paperLeft(pp) % g}px ${y0 % g}px`, opacity: 0.62, ...mask,
       }
     }
     case 'dots': {
       const g = lh / 2
-      const d = ruleW + 0.4
+      const d = thumb ? 2.6 : 1.25
       return {
-        inset: 0,
-        backgroundImage: `radial-gradient(circle at ${d + 1}px ${d + 1}px, ${rule} ${d}px, transparent ${d + 0.6}px)`,
-        backgroundSize: `${g}px ${g}px`,
-        backgroundPosition: `${(paperLeft(p) % g) - d - 1}px ${(y0 % g) - d - 1}px`,
+        inset: 0, backgroundImage: `radial-gradient(circle at ${d + 1}px ${d + 1}px, ${rule} ${d}px, transparent ${d + 0.7}px)`,
+        backgroundSize: `${g}px ${g}px`, backgroundPosition: `${(paperLeft(pp) % g) - d - 1}px ${(y0 % g) - d - 1}px`, opacity: 0.85,
       }
     }
-    case 'laid':
-      return {
-        inset: 0,
-        backgroundImage: `repeating-linear-gradient(to bottom, rgba(110,85,45,.055) 0, rgba(110,85,45,.055) 1px, transparent 1px, transparent 4px), repeating-linear-gradient(to right, rgba(110,85,45,.09) 0, rgba(110,85,45,.09) 1px, transparent 1px, transparent 62px)`,
-      }
     case 'staves': {
       const period = lh * 2
       const sp = Math.min(8, lh / 5)
-      const lines = [0, 1, 2, 3, 4].map(i => `<rect y='${(i * sp).toFixed(2)}' width='10' height='${Math.max(0.8, ruleW * 0.8)}' fill='${rule}'/>`).join('')
+      const sw = thumb ? 3 : 0.85
+      const lines = [0, 1, 2, 3, 4].map(i => `<rect y='${(i * sp).toFixed(2)}' width='10' height='${sw}' fill='${rule}'/>`).join('')
       return {
-        top: 0, bottom: 34, left: 34, right: 34,
+        top: 0, bottom: 40, left: 40, right: 40,
         backgroundImage: svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='10' height='${period}' preserveAspectRatio='none'>${lines}</svg>`),
-        backgroundSize: `10px ${period}px`,
-        backgroundPosition: `0 ${(y0 - sp * 4) % period}px`,
-        opacity: 0.6,
+        backgroundSize: `10px ${period}px`, backgroundPosition: `0 ${(y0 - sp * 4) % period}px`, opacity: 0.62, ...mask,
       }
     }
     default: return undefined
   }
 }
 
-// ---------- decorations ----------
-function Blossom({ x, y, r, c }: { x: number; y: number; r: number; c: string }) {
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      {[0, 72, 144, 216, 288].map(a => <ellipse key={a} cx="0" cy={-r * 0.62} rx={r * 0.42} ry={r * 0.6} fill={c} transform={`rotate(${a})`} />)}
-      <circle r={r * 0.26} fill="#c9a24a" />
-    </g>
-  )
-}
-function Leaf({ x, y, a, s = 1 }: { x: number; y: number; a: number; s?: number }) {
-  return <path d="M0 0 C 4 -6, 13 -6, 18 0 C 13 5, 4 5, 0 0 Z" fill="#8a9a6c" opacity=".85" transform={`translate(${x} ${y}) rotate(${a}) scale(${s})`} />
-}
-function FloralCorner() {
-  return (
-    <g fill="none" strokeLinecap="round">
-      <path d="M14 150 C 16 92, 40 40, 150 14" stroke="#7d8d62" strokeWidth="1.5" />
-      <path d="M30 86 C 52 88, 70 80, 84 64" stroke="#7d8d62" strokeWidth="1.1" />
-      <path d="M70 38 C 82 50, 98 54, 116 50" stroke="#7d8d62" strokeWidth="1.1" />
-      <Leaf x={18} y={124} a={-60} /><Leaf x={22} y={104} a={-140} s={0.8} /><Leaf x={36} y={70} a={-35} />
-      <Leaf x={54} y={48} a={-120} s={0.9} /><Leaf x={96} y={26} a={-20} /><Leaf x={122} y={20} a={-150} s={0.8} />
-      <Leaf x={60} y={84} a={20} s={0.8} /><Leaf x={96} y={54} a={40} s={0.7} />
-      <Blossom x={36} y={38} r={15} c="#d39a98" />
-      <Blossom x={86} y={64} r={9} c="#e2b9a6" />
-      <Blossom x={118} y={49} r={7} c="#b7a3c6" />
-      <Blossom x={14} y={150} r={7} c="#b7a3c6" />
-      <Blossom x={150} y={14} r={8} c="#e2b9a6" />
-      <circle cx="58" cy="22" r="2.4" fill="#d39a98" /><circle cx="22" cy="62" r="2.4" fill="#d39a98" /><circle cx="68" cy="16" r="1.8" fill="#d39a98" />
-    </g>
-  )
-}
-
-function Decoration({ kind, h }: { kind: NonNullable<PaperDef['decoration']>; h: number }) {
-  const W = PAGE_W
-  if (kind === 'floral') {
-    return (
-      <svg className="lc-paper-deco" width={W} height={h} viewBox={`0 0 ${W} ${h}`} aria-hidden="true">
-        <g transform="translate(6 6)"><FloralCorner /></g>
-        <g transform={`translate(${W - 6} ${h - 6}) rotate(180)`}><FloralCorner /></g>
-      </svg>
-    )
-  }
-  if (kind === 'flecks') {
-    const r = rng(41)
-    const n = Math.round(h / 14)
-    return (
-      <svg className="lc-paper-deco" width={W} height={h} viewBox={`0 0 ${W} ${h}`} aria-hidden="true">
-        {Array.from({ length: n }, (_, i) => {
-          const x = r() * W, y = r() * h, a = r() * 180, l = 3 + r() * 9
-          const c = ['#b08a52', '#8e9a6a', '#c7a1a1', '#9a8b74'][Math.floor(r() * 4)]
-          return <path key={i} d={`M0 0 q ${l / 2} ${r() * 3 - 1.5} ${l} 0`} stroke={c} strokeWidth={0.6 + r() * 0.8} fill="none" opacity={0.35 + r() * 0.3} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(0)})`} />
-        })}
-      </svg>
-    )
-  }
-  if (kind === 'hotel') {
-    const c = '#3d4a5c'
-    return (
-      <svg className="lc-paper-deco" width={W} height={h} viewBox={`0 0 ${W} ${h}`} aria-hidden="true">
-        <g transform="translate(300 28)" fill="none" stroke={c} strokeWidth="1">
-          {/* a small engraved inn */}
-          <path d="M-30 30 V8 H30 V30 M-34 8 L0 -8 L34 8 Z M-38 30 H38" />
-          <path d="M-5 30 V18 a5 5 0 0 1 10 0 V30" />
-          {[-22, -13, 13, 22].map(x => <rect key={x} x={x - 2.5} y="13" width="5" height="8" />)}
-          <path d="M0 -8 V-17 M0 -17 l9 3 l-9 3" />
-          <path d="M-150 22 H-52 M52 22 H150 M-150 26 H-52 M52 26 H150" strokeWidth=".7" />
-        </g>
-        <text x="300" y="86" textAnchor="middle" fill={c} style={{ fontFamily: "'IM Fell English SC', 'IM Fell English', serif", fontSize: 22, letterSpacing: 3 }}>Albergo della Posta Lontana</text>
-        <text x="300" y="106" textAnchor="middle" fill={c} style={{ fontFamily: "'IM Fell English', serif", fontStyle: 'italic', fontSize: 13 }}>camere con vista · telegrafo · diligenze ogni mattina</text>
-        <path d="M54 120 H546" stroke={c} strokeWidth=".8" />
-      </svg>
-    )
-  }
-  // telegram
-  const c = '#7b3a22'
-  const type = { fontFamily: "'Special Elite', 'Courier New', monospace" }
-  return (
-    <svg className="lc-paper-deco" width={W} height={h} viewBox={`0 0 ${W} ${h}`} aria-hidden="true">
-      <rect x="22" y="20" width={W - 44} height={h - 40} fill="none" stroke={c} strokeWidth="1.2" />
-      <rect x="22" y="20" width={W - 44} height="52" fill={c} opacity=".12" />
-      <circle cx="62" cy="46" r="19" fill="none" stroke={c} strokeWidth="1.2" />
-      <path d="M50 46 h24 M62 34 v24 M53.5 37.5 l17 17 M70.5 37.5 l-17 17" stroke={c} strokeWidth=".7" />
-      <text x="320" y="56" textAnchor="middle" fill={c} style={{ ...type, fontSize: 30, letterSpacing: 9 }}>TELEGRAMMA</text>
-      <path d={`M22 72 H${W - 22} M22 76 H${W - 22} M22 118 H${W - 22}`} stroke={c} strokeWidth="1" />
-      <g fill={c} style={{ ...type, fontSize: 11 }}>
-        <text x="34" y="102">Ufficio di</text><text x="210" y="102">N.</text><text x="300" y="102">Parole</text><text x="410" y="102">Data</text><text x="492" y="102">Ore</text>
-      </g>
-      <path d="M100 104 H198 M228 104 H288 M346 104 H398 M442 104 H482 M518 104 H566" stroke={c} strokeWidth=".8" strokeDasharray="1 3" />
-      <path d="M204 76 V118 M294 76 V118 M404 76 V118 M486 76 V118" stroke={c} strokeWidth=".7" />
-    </svg>
-  )
+/** Positions of the creases of a letter folded for its envelope: thirds for one page, more panels for long sheets. */
+export function foldLines(height: number): number[] {
+  const n = Math.max(3, Math.round(height / 280))
+  return Array.from({ length: n - 1 }, (_, i) => Math.round(((i + 1) * height) / n))
 }
 
 export interface PaperSheetProps {
@@ -248,27 +250,69 @@ export interface PaperSheetProps {
   lh: number
   /** y of the first text baseline in logical px */
   baseY: number
-  /** thicker rules for small thumbnails */
+  /** small swatch: thicker rules, no textures or shadows */
   thumb?: boolean
+  /** show the creases of a letter that travelled folded in its envelope */
+  folded?: boolean
+  /** which ink-skip mask to lay over the writing */
+  ink?: 'pen' | 'type'
   children?: ReactNode
 }
 
 /** A sheet of paper at logical size PAGE_W x height. Scale it from outside with a transform. */
-export function PaperSheet({ paper, height, lh, baseY, thumb, children }: PaperSheetProps) {
-  const clip = edgePath(paper.edge, PAGE_W, height, hash(paper.id) % 97)
-  const ruleW = thumb ? 4 : 1
-  const pat = patternStyle(paper, lh, baseY, ruleW)
+export function PaperSheet({ paper, height, lh, baseY, thumb = false, folded, ink: inkProp, children }: PaperSheetProps) {
+  const ink = inkProp ?? paper.ink ?? 'pen'
+  const seed = hash(paper.id) % 9973
+  const specKey = paper.edge + '|' + (paper.edges ? JSON.stringify(paper.edges) : '')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const spec = useMemo(() => edgeSpec(paper), [specKey])
+  const clip = useMemo(() => sheetClip(spec, PAGE_W, height, seed), [spec, height, seed])
+  const fringe = useMemo(() => (thumb ? undefined : fringeClip(spec, PAGE_W, height, seed)), [spec, height, seed, thumb])
+  const grain = useTex(!thumb && 'grain:' + paper.grain)
+  const mottle = useTex(!thumb && paper.mottle && 'mottle:' + paper.mottle)
+  const inkMask = useTex(!thumb && 'ink:' + ink)
+  const marble = useTex(paper.marbled && 'marble:' + paper.marbled)
+  const pat = patternStyle(paper, lh, baseY, thumb)
+  const dark = luminance(paper.color) < 0.42
+  const sheer = paper.sheer ?? 0
+  const bg = sheer ? `color-mix(in srgb, ${paper.color} ${Math.round((1 - sheer) * 100)}%, transparent)` : paper.color
+  const radius = paper.radius ? { borderRadius: paper.radius } : undefined
+  const torn = spec.top === 'torn' || spec.left === 'torn' || spec.right === 'torn' || spec.bottom === 'torn'
+  const maskStyle = (u: string | undefined): CSSProperties => ({ maskImage: cssUrl(u), WebkitMaskImage: cssUrl(u) })
+  const ml = paperLeft(paper) - 12
+
   return (
-    <div className={'lc-paper-shadow' + (thumb ? ' is-thumb' : '')} style={{ width: PAGE_W, height }}>
-      <div className="lc-paper" data-paper={paper.id} style={{ backgroundColor: paper.color, clipPath: clip }}>
-        {paper.stains && <div className="lc-paper-stains" />}
-        <div className="lc-paper-tex" style={{ backgroundImage: TEXTURES[paper.texture] }} />
-        {pat && <div className="lc-paper-pattern" style={pat} />}
-        {paper.marginLine && <div className="lc-paper-marginline" style={{ left: paperLeft(paper) - 12, width: thumb ? 4 : 1.5, background: paper.marginLine }} />}
-        {paper.decoration && <Decoration kind={paper.decoration} h={height} />}
-        {paper.frame && <div className={'lc-paper-frame is-' + paper.frame} />}
-        <div className="lc-paper-light" />
+    <div className={'ps-wrap' + (thumb ? ' is-thumb' : '') + (clip ? ' is-cut' : '')} style={{ width: PAGE_W, height }}>
+      {!thumb && (
+        <div className="ps-under" aria-hidden="true">
+          <i className="ps-shadow-far" style={radius} />
+          <i className="ps-shadow-curl is-bl" /><i className="ps-shadow-curl is-br" />
+          {clip ? <i className="ps-shadow-contact is-cut" style={{ clipPath: clip }} /> : <i className="ps-shadow-contact" style={radius} />}
+          {fringe && <i className="ps-fringe" style={{ clipPath: fringe, backgroundColor: torn ? shade(paper.color, 0.45) : shade(paper.color, 0.12) }} />}
+        </div>
+      )}
+      <div className={'ps-sheet' + (dark ? ' is-dark' : '')} data-paper={paper.id} style={{ backgroundColor: bg, clipPath: clip, ...radius }}>
+        {mottle && <div className="ps-layer ps-mottle" style={{ backgroundImage: cssUrl(mottle), backgroundSize: `${MOTTLE_W}px ${MOTTLE_H}px` }} />}
+        {paper.back && <PaperBack paper={paper} h={height} thumb={thumb} />}
+        {grain && <div className="ps-layer ps-grain" style={{ backgroundImage: cssUrl(grain), backgroundSize: `${GRAIN_TILE}px ${GRAIN_TILE}px` }} />}
+        {paper.watermark && !thumb && <Watermark kind={paper.watermark} h={height} />}
+        {pat && <div className="ps-layer ps-pattern" style={pat} />}
+        {paper.marginLine && (
+          <div className={'ps-layer ps-marginline' + (paper.marginDouble ? ' is-double' : '')}
+            style={{ left: ml, width: thumb ? 4 : paper.marginDouble ? 4.5 : 1.4, color: paper.marginLine }} />
+        )}
+        {paper.marbled && (
+          <div className="ps-layer ps-marbled" style={{ backgroundColor: '#3d5f86', backgroundImage: cssUrl(marble), backgroundSize: `${MARBLE_TILE}px ${MARBLE_TILE}px` }}>
+            <i className="ps-marbled-rule" />
+          </div>
+        )}
+        {paper.decoration && <PaperDecor paper={paper} h={height} thumb={thumb} />}
+        {paper.gilt && <div className="ps-layer ps-gilt" style={radius} />}
+        {!thumb && <div className={'ps-layer ps-edge' + (paper.worn ? ' is-worn' : '')} style={{ ...radius, ['--worn' as string]: paper.worn ?? 0 }} />}
         {children}
+        {!thumb && inkMask && <div className="ps-layer ps-inkskip" style={{ backgroundColor: paper.color, ...maskStyle(inkMask), maskSize: `${GRAIN_TILE}px ${GRAIN_TILE}px`, WebkitMaskSize: `${GRAIN_TILE}px ${GRAIN_TILE}px` }} />}
+        {folded && !thumb && foldLines(height).map((y, i) => <i key={y} className={'ps-fold' + (i % 2 ? ' is-mountain' : '')} style={{ top: y }} />)}
+        {!thumb && <div className="ps-layer ps-light" />}
       </div>
     </div>
   )

@@ -1,0 +1,205 @@
+/* Lontano · courier sprites. All selectors and keyframes are prefixed ljs-.
+   Only transform and opacity are animated. Every animated part also carries a static pose inline,
+   so with animations off (prefers-reduced-motion, or the still icons) the drawing is a complete engraving. */
+.ljs { display: block; overflow: visible; }
+.ljs-far { opacity: .62; }
+.ljs-fx { pointer-events: none; }
+.ljs-puff, .ljs-mark, .ljs-fxo { opacity: 0; }
+.ljs-puff { vector-effect: non-scaling-stroke; }
+.ljs-glow { opacity: var(--ljs-glow, 0); transition: opacity 2s linear; }
+.ljs-paused, .ljs-paused * { animation-play-state: paused !important; }
+
+/* shared */
+@keyframes ljs-spin { to { transform: rotate(360deg); } }
+.ljs-spin { animation: ljs-spin var(--ljs-d, 1s) linear infinite; }
+@keyframes ljs-mark { 0% { transform: translateX(var(--ljs-from, 110px)); opacity: 0; } 12% { opacity: .75; } 85% { opacity: .75; } 100% { transform: translateX(var(--ljs-to, 14px)); opacity: 0; } }
+.ljs-mark { animation: ljs-mark 1s linear infinite; }
+@keyframes ljs-flicker { 0%, 100% { transform: scale(1); } 30% { transform: scale(.93); } 55% { transform: scale(1.05); } 80% { transform: scale(.97); } }
+.ljs-moving .ljs-glow, .ljs-resting .ljs-glow { animation: ljs-flicker 2.3s ease-in-out infinite; }
+@keyframes ljs-flag { 0%, 100% { transform: rotate(-13deg); } 50% { transform: rotate(13deg); } }
+.ljs-flag { animation: ljs-flag var(--ljs-flag-d, .7s) ease-in-out infinite; --ljs-d: var(--ljs-flag-d, .7s); }
+@keyframes ljs-flag-lazy { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(6deg); } }
+.ljs-flag-lazy { animation: ljs-flag-lazy 2.6s ease-in-out infinite; --ljs-d: 2.6s; }
+@keyframes ljs-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.018); } }
+.ljs-breathe { animation: ljs-breathe 3.6s ease-in-out infinite; }
+@keyframes ljs-sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+.ljs-sway { animation: ljs-sway 1.6s ease-in-out infinite; }
+.ljs-sway-slow { animation: ljs-sway 4.2s ease-in-out infinite; }
+
+/* dust: kicked up at the heels, drifts back and settles */
+@keyframes ljs-dust { 0% { transform: translate(0, 0) scale(.3); opacity: 0; } 15% { opacity: .85; } 100% { transform: translate(-24px, -7px) scale(1.5); opacity: 0; } }
+.ljs-dust { animation: ljs-dust var(--ljs-d, 1.4s) ease-out infinite; }
+@keyframes ljs-dust-far { 0% { transform: translate(0, 0) scale(.35); opacity: 0; } 12% { opacity: .9; } 100% { transform: translate(-44px, -11px) scale(2.1); opacity: 0; } }
+.ljs-dust-far { animation: ljs-dust-far var(--ljs-d, 1.2s) ease-out infinite; }
+
+/* ── the walking postman ── */
+.ljs-foot { --ljs-d: 1.16s; }
+@keyframes ljs-wk-th { 0% { transform: rotate(-26deg); } 50% { transform: rotate(22deg); } 66% { transform: rotate(8deg); } 84% { transform: rotate(-30deg); } 100% { transform: rotate(-26deg); } }
+@keyframes ljs-wk-sh { 0% { transform: rotate(3deg); } 22% { transform: rotate(10deg); } 50% { transform: rotate(20deg); } 66% { transform: rotate(64deg); } 84% { transform: rotate(26deg); } 100% { transform: rotate(3deg); } }
+.ljs-wk-th { animation: ljs-wk-th var(--ljs-d) linear infinite; }
+.ljs-wk-sh { animation: ljs-wk-sh var(--ljs-d) linear infinite; }
+@keyframes ljs-wk-arm { 0%, 100% { transform: rotate(24deg); } 50% { transform: rotate(-26deg); } }
+.ljs-wk-arm { animation: ljs-wk-arm var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-wk-fore { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(-34deg); } }
+.ljs-wk-fore { animation: ljs-wk-fore var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-wk-bob { from { transform: translateY(2.6px); } to { transform: translateY(0); } }
+.ljs-wk-bob { animation: ljs-wk-bob calc(var(--ljs-d) / 4) ease-in-out infinite alternate; }
+@keyframes ljs-wk-staff { 0% { transform: translateY(0) rotate(-15deg); } 58% { transform: translateY(0) rotate(15deg); } 70% { transform: translateY(-3px) rotate(12deg); } 90% { transform: translateY(-3px) rotate(-17deg); } 100% { transform: translateY(0) rotate(-15deg); } }
+.ljs-wk-staff { animation: ljs-wk-staff var(--ljs-d) linear infinite; }
+@keyframes ljs-wk-bag { 0%, 100% { transform: rotate(4deg); } 50% { transform: rotate(-5deg); } }
+.ljs-wk-bag { animation: ljs-wk-bag calc(var(--ljs-d) / 2) ease-in-out infinite; }
+@keyframes ljs-wk-tail { 0%, 100% { transform: rotate(7deg); } 50% { transform: rotate(-3deg); } }
+.ljs-wk-tail { animation: ljs-wk-tail calc(var(--ljs-d) / 2) ease-in-out infinite; }
+
+/* ── horses ── gallop: hind pair strikes, then the fore pair, then a moment in the air */
+.ljs-horse { --ljs-d: .58s; }
+@keyframes ljs-gal-fu { 0% { transform: rotate(-38deg); } 26% { transform: rotate(30deg); } 42% { transform: rotate(20deg); } 62% { transform: rotate(-26deg); } 85% { transform: rotate(-56deg); } 100% { transform: rotate(-38deg); } }
+@keyframes ljs-gal-fl { 0% { transform: rotate(0deg); } 26% { transform: rotate(6deg); } 42% { transform: rotate(80deg); } 62% { transform: rotate(98deg); } 85% { transform: rotate(26deg); } 100% { transform: rotate(0deg); } }
+@keyframes ljs-gal-hu { 0% { transform: rotate(-30deg); } 28% { transform: rotate(48deg); } 45% { transform: rotate(52deg); } 70% { transform: rotate(22deg); } 88% { transform: rotate(-26deg); } 100% { transform: rotate(-30deg); } }
+@keyframes ljs-gal-hl { 0% { transform: rotate(-14deg); } 28% { transform: rotate(-4deg); } 45% { transform: rotate(-56deg); } 70% { transform: rotate(-72deg); } 88% { transform: rotate(-42deg); } 100% { transform: rotate(-14deg); } }
+.ljs-gal-fu { animation: ljs-gal-fu var(--ljs-d) linear infinite; }
+.ljs-gal-fl { animation: ljs-gal-fl var(--ljs-d) linear infinite; }
+.ljs-gal-hu { animation: ljs-gal-hu var(--ljs-d) linear infinite; }
+.ljs-gal-hl { animation: ljs-gal-hl var(--ljs-d) linear infinite; }
+@keyframes ljs-gal-bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 30% { transform: translateY(1.6px) rotate(0deg); } 55% { transform: translateY(1px) rotate(3deg); } 85% { transform: translateY(-2.2px) rotate(-1.5deg); } }
+.ljs-gal-bob { animation: ljs-gal-bob var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-gal-neck { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(15deg); } }
+.ljs-gal-neck { animation: ljs-gal-neck var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-gal-mane { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
+.ljs-gal-mane { animation: ljs-gal-mane var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-gal-tail { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(8deg); } }
+.ljs-gal-tail { animation: ljs-gal-tail var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-gal-tail2 { 0%, 100% { transform: rotate(12deg); } 50% { transform: rotate(-14deg); } }
+.ljs-gal-tail2 { animation: ljs-gal-tail2 var(--ljs-d) ease-in-out infinite; animation-delay: calc(var(--ljs-d) * -.2); }
+/* trot: diagonal pairs */
+@keyframes ljs-trot-fu { 0% { transform: rotate(-26deg); } 46% { transform: rotate(24deg); } 60% { transform: rotate(16deg); } 80% { transform: rotate(-26deg); } 100% { transform: rotate(-26deg); } }
+@keyframes ljs-trot-fl { 0% { transform: rotate(0deg); } 46% { transform: rotate(4deg); } 60% { transform: rotate(62deg); } 80% { transform: rotate(54deg); } 100% { transform: rotate(0deg); } }
+@keyframes ljs-trot-hu { 0% { transform: rotate(-6deg); } 46% { transform: rotate(38deg); } 62% { transform: rotate(36deg); } 82% { transform: rotate(4deg); } 100% { transform: rotate(-6deg); } }
+@keyframes ljs-trot-hl { 0% { transform: rotate(-16deg); } 46% { transform: rotate(-6deg); } 62% { transform: rotate(-52deg); } 82% { transform: rotate(-50deg); } 100% { transform: rotate(-16deg); } }
+.ljs-trot-fu { animation: ljs-trot-fu var(--ljs-d) linear infinite; }
+.ljs-trot-fl { animation: ljs-trot-fl var(--ljs-d) linear infinite; }
+.ljs-trot-hu { animation: ljs-trot-hu var(--ljs-d) linear infinite; }
+.ljs-trot-hl { animation: ljs-trot-hl var(--ljs-d) linear infinite; }
+@keyframes ljs-trot-bob { from { transform: translateY(1.4px); } to { transform: translateY(-.8px); } }
+.ljs-trot-bob { animation: ljs-trot-bob calc(var(--ljs-d) / 4) ease-in-out infinite alternate; }
+@keyframes ljs-trot-neck { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(5deg); } }
+.ljs-trot-neck { animation: ljs-trot-neck calc(var(--ljs-d) / 2) ease-in-out infinite; }
+@keyframes ljs-trot-mane { 0%, 100% { transform: rotate(-50deg); } 50% { transform: rotate(-34deg); } }
+.ljs-trot-mane { animation: ljs-trot-mane calc(var(--ljs-d) / 2) ease-in-out infinite; }
+@keyframes ljs-trot-tail { 0%, 100% { transform: rotate(-44deg); } 50% { transform: rotate(-32deg); } }
+.ljs-trot-tail { animation: ljs-trot-tail calc(var(--ljs-d) / 2) ease-in-out infinite; }
+@keyframes ljs-trot-tail2 { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(-4deg); } }
+.ljs-trot-tail2 { animation: ljs-trot-tail2 calc(var(--ljs-d) / 2) ease-in-out infinite; }
+/* at rest: a nod now and then, a swish of the tail */
+@keyframes ljs-nod { 0%, 62%, 100% { transform: rotate(-2deg); } 70% { transform: rotate(9deg); } 78% { transform: rotate(1deg); } 86% { transform: rotate(8deg); } 93% { transform: rotate(-3deg); } }
+.ljs-nod { animation: ljs-nod 6.4s ease-in-out infinite; --ljs-d: 6.4s; }
+@keyframes ljs-tail-swish { 0%, 70%, 100% { transform: rotate(-70deg); } 76% { transform: rotate(-98deg); } 84% { transform: rotate(-56deg); } 92% { transform: rotate(-78deg); } }
+.ljs-tail-swish { animation: ljs-tail-swish 4.7s ease-in-out infinite; --ljs-d: 4.7s; }
+/* the rider */
+@keyframes ljs-rd-post { 0%, 100% { transform: rotate(17deg) translateY(0); } 50% { transform: rotate(10deg) translateY(-1.4px); } }
+.ljs-rd-post { animation: ljs-rd-post var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-rd-tails { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(12deg); } }
+.ljs-rd-tails { animation: ljs-rd-tails var(--ljs-d) ease-in-out infinite; animation-delay: calc(var(--ljs-d) * -.3); }
+@keyframes ljs-rd-bag { 0%, 100% { transform: rotate(5deg) translateY(0); } 50% { transform: rotate(-6deg) translateY(-1px); } }
+.ljs-rd-bag { animation: ljs-rd-bag var(--ljs-d) ease-in-out infinite; }
+
+/* ── the mail coach ── */
+.ljs-coach { --ljs-d: .64s; }
+@keyframes ljs-coach-sway { 0%, 100% { transform: translateY(0) rotate(-.9deg); } 25% { transform: translateY(-1px) rotate(.3deg); } 50% { transform: translateY(.3px) rotate(1deg); } 75% { transform: translateY(-.7px) rotate(-.2deg); } }
+.ljs-coach-sway { animation: ljs-coach-sway 1.28s ease-in-out infinite; }
+@keyframes ljs-coach-whip { 0%, 78%, 100% { transform: rotate(-8deg); } 84% { transform: rotate(-34deg); } 89% { transform: rotate(46deg); } 94% { transform: rotate(4deg); } }
+.ljs-coach-whip { animation: ljs-coach-whip 4.3s ease-in-out infinite; }
+@keyframes ljs-coach-horn { 0%, 55%, 100% { transform: rotate(52deg); } 62%, 90% { transform: rotate(-26deg); } }
+.ljs-coach-horn { animation: ljs-coach-horn 9.5s ease-in-out infinite; }
+@keyframes ljs-coach-toot { 0%, 63%, 90%, 100% { opacity: 0; } 66%, 72%, 78%, 84% { opacity: .9; } 69%, 75%, 81%, 87% { opacity: .15; } }
+.ljs-coach-toot { animation: ljs-coach-toot 9.5s linear infinite; }
+
+/* ── the train ── */
+@keyframes ljs-train-rock { 0%, 100% { transform: translateY(0) rotate(-.35deg); } 50% { transform: translateY(-.7px) rotate(.35deg); } }
+.ljs-train-rock { animation: ljs-train-rock calc(var(--ljs-d) / 2) ease-in-out infinite; }
+/* a crank pin: the rod goes round without turning (rotate, shift, rotate back) */
+@keyframes ljs-train-crank { from { transform: rotate(0deg) translateX(3.4px) rotate(0deg); } to { transform: rotate(360deg) translateX(3.4px) rotate(-360deg); } }
+.ljs-train-crank { animation: ljs-train-crank var(--ljs-d) linear infinite; transform: translateX(3.4px); }
+@keyframes ljs-train-rod { 0%, 50%, 100% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.39, .575, .565, 1); } 25% { transform: rotate(-14.7deg); animation-timing-function: cubic-bezier(.47, 0, .745, .715); } 75% { transform: rotate(14.7deg); animation-timing-function: cubic-bezier(.47, 0, .745, .715); } }
+.ljs-train-rod { animation: ljs-train-rod var(--ljs-d) infinite; }
+@keyframes ljs-train-xhead { 0%, 100% { transform: translateX(3.4px); } 50% { transform: translateX(-3.4px); } }
+.ljs-train-xhead { animation: ljs-train-xhead var(--ljs-d) cubic-bezier(.445, .05, .55, .95) infinite; }
+@keyframes ljs-smoke { 0% { transform: translate(0, 2px) scale(.35); opacity: 0; } 8% { opacity: .95; } 55% { opacity: .7; } 100% { transform: translate(-62px, -20px) scale(3.1); opacity: 0; } }
+.ljs-smoke { animation: ljs-smoke var(--ljs-d, 2.5s) cubic-bezier(.2, .5, .5, 1) infinite; }
+@keyframes ljs-smoke-lazy { 0% { transform: translate(0, 2px) scale(.3); opacity: 0; } 15% { opacity: .8; } 100% { transform: translate(-7px, -30px) scale(2.2); opacity: 0; } }
+.ljs-smoke-lazy { animation: ljs-smoke-lazy var(--ljs-d, 5s) ease-out infinite; }
+@keyframes ljs-steam-low { 0% { transform: translate(0, 0) scale(.3); opacity: 0; } 20% { opacity: .9; } 100% { transform: translate(7px, 4px) scale(1.7); opacity: 0; } }
+.ljs-steam-low { animation: ljs-steam-low var(--ljs-d, .9s) ease-out infinite; }
+@keyframes ljs-train-whistle { 0%, 84% { transform: translate(0, 0) scale(.15); opacity: 0; } 86% { transform: translate(-1px, -5px) scale(.9); opacity: 1; } 94% { transform: translate(-8px, -10px) scale(1.5); opacity: .9; } 100% { transform: translate(-22px, -15px) scale(2.2); opacity: 0; } }
+.ljs-train-whistle { animation: ljs-train-whistle 9s ease-out infinite; }
+@keyframes ljs-train-pole { 0% { transform: translateX(150px); opacity: 0; } 12% { opacity: .5; } 88% { opacity: .5; } 100% { transform: translateX(-22px); opacity: 0; } }
+.ljs-train-pole { animation: ljs-train-pole 2.3s linear infinite; }
+
+/* ── the sea and the ships ── */
+@keyframes ljs-sea-run { from { transform: translateX(0); } to { transform: translateX(-16px); } }
+.ljs-sea-run { animation: ljs-sea-run 1.5s linear infinite; }
+.ljs-sea-slow { animation-duration: 4.5s; }
+@keyframes ljs-wavelet { 0% { transform: translateX(0); opacity: 0; } 25% { opacity: .7; } 75% { opacity: .7; } 100% { transform: translateX(-30px); opacity: 0; } }
+.ljs-wavelet { animation: ljs-wavelet 3.4s linear infinite; }
+@keyframes ljs-wavelet-lazy { 0% { transform: translateX(0); opacity: 0; } 30% { opacity: .6; } 70% { opacity: .6; } 100% { transform: translateX(-10px); opacity: 0; } }
+.ljs-wavelet-lazy { animation: ljs-wavelet-lazy 7s linear infinite; }
+@keyframes ljs-bow-wave { 0%, 100% { transform: scale(.82, .75); } 50% { transform: scale(1.12, 1.2); } }
+.ljs-bow-wave { animation: ljs-bow-wave 2.1s ease-in-out infinite; }
+@keyframes ljs-spray { 0%, 55% { transform: translate(0, 4px); opacity: 0; } 65% { opacity: 1; } 100% { transform: translate(-9px, -3px); opacity: 0; } }
+.ljs-spray { animation: ljs-spray 2.1s ease-out infinite; }
+@keyframes ljs-wake { 0% { transform: translateX(6px) scaleX(.5); opacity: 0; } 25% { opacity: .95; } 100% { transform: translateX(-24px) scaleX(1.3); opacity: 0; } }
+.ljs-wake { animation: ljs-wake 2.4s ease-out infinite; }
+@keyframes ljs-wake-long { 0% { transform: translateX(6px) scaleX(.5); opacity: 0; } 15% { opacity: .95; } 100% { transform: translateX(-46px) scaleX(1.7); opacity: 0; } }
+.ljs-wake-long { animation: ljs-wake-long 3s ease-out infinite; }
+@keyframes ljs-ship-roll { 0%, 100% { transform: translateY(1.2px) rotate(-3.2deg); } 50% { transform: translateY(-1.4px) rotate(2.6deg); } }
+.ljs-ship-roll { animation: ljs-ship-roll 4.2s ease-in-out infinite; }
+@keyframes ljs-ship-roll-lazy { 0%, 100% { transform: translateY(.5px) rotate(-1.1deg); } 50% { transform: translateY(-.5px) rotate(1.1deg); } }
+.ljs-ship-roll-lazy { animation: ljs-ship-roll-lazy 6s ease-in-out infinite; }
+@keyframes ljs-ship-heave { 0%, 100% { transform: translateY(1.3px) rotate(-1.3deg); } 50% { transform: translateY(-1.3px) rotate(1.1deg); } }
+.ljs-ship-heave { animation: ljs-ship-heave 5s ease-in-out infinite; }
+.ljs-sail { --ljs-d: 3.1s; --ljs-flag-d: .8s; }
+@keyframes ljs-sail-billow { 0%, 100% { transform: scaleX(.95) skewY(-.6deg); } 50% { transform: scaleX(1.07) skewY(.6deg); } }
+.ljs-sail-billow { animation: ljs-sail-billow var(--ljs-d) ease-in-out infinite; }
+@keyframes ljs-gull-x { from { transform: translateX(-6px); } to { transform: translateX(26px); } }
+.ljs-gull-x { animation: ljs-gull-x 7.3s ease-in-out infinite alternate; }
+@keyframes ljs-gull-y { from { transform: translateY(-7px); } to { transform: translateY(8px); } }
+.ljs-gull-y { animation: ljs-gull-y 4.7s ease-in-out infinite alternate; }
+@keyframes ljs-gull-l { from { transform: rotate(-24deg); } to { transform: rotate(30deg); } }
+@keyframes ljs-gull-r { from { transform: rotate(24deg); } to { transform: rotate(-30deg); } }
+.ljs-gull-l { animation: ljs-gull-l .42s ease-in-out infinite alternate; }
+.ljs-gull-r { animation: ljs-gull-r .42s ease-in-out infinite alternate; }
+.ljs-steamer { --ljs-flag-d: .62s; }
+@keyframes ljs-smoke-sea { 0% { transform: translate(0, 2px) scale(.35); opacity: 0; } 7% { opacity: .95; } 60% { opacity: .65; } 100% { transform: translate(-74px, -13px) scale(3.3); opacity: 0; } }
+.ljs-smoke-sea { animation: ljs-smoke-sea var(--ljs-d, 4s) cubic-bezier(.25, .5, .6, 1) infinite; }
+
+/* ── the carrier pigeon ── ten wingbeats, then a short glide on raised wings (14 beats to the cycle) */
+.ljs-pigeon { --ljs-d: .3s; }
+@keyframes ljs-pg-wing { 0%, 100% { transform: rotate(-8deg) scaleY(1); animation-timing-function: ease-in; } 24% { transform: rotate(-14deg) scaleY(.2); animation-timing-function: step-end; } 26% { transform: rotate(-16deg) scaleY(-.2); animation-timing-function: ease-out; } 50% { transform: rotate(-24deg) scaleY(-.8); animation-timing-function: ease-in; } 74% { transform: rotate(-16deg) scaleY(-.2); animation-timing-function: step-end; } 76% { transform: rotate(-14deg) scaleY(.2); animation-timing-function: ease-out; } }
+.ljs-pg-wing { animation: ljs-pg-wing var(--ljs-d) infinite; }
+@keyframes ljs-pg-flapset { 0% { opacity: 1; } 71.43%, 100% { opacity: 0; } }
+.ljs-pg-flapset { animation: ljs-pg-flapset calc(var(--ljs-d) * 14) steps(1, end) infinite; }
+@keyframes ljs-pg-glideset { 0% { opacity: 0; } 71.43%, 100% { opacity: 1; } }
+.ljs-pg-glideset { animation: ljs-pg-glideset calc(var(--ljs-d) * 14) steps(1, end) infinite; }
+@keyframes ljs-pg-glide { 0%, 71.43%, 100% { transform: rotate(-8deg) scaleY(1); } 78%, 93% { transform: rotate(-16deg) scaleY(.42); } }
+.ljs-pg-glide { animation: ljs-pg-glide calc(var(--ljs-d) * 14) ease-in-out infinite; }
+@keyframes ljs-pg-bob { 0%, 100% { transform: translateY(2.2px) rotate(1.5deg); } 45% { transform: translateY(-2.6px) rotate(-2deg); } 71% { transform: translateY(-1px) rotate(-1deg); } 90% { transform: translateY(2.8px) rotate(2.5deg); } }
+.ljs-pg-bob { animation: ljs-pg-bob calc(var(--ljs-d) * 14) ease-in-out infinite; transform-origin: 64px 48px; }
+@keyframes ljs-pg-beat { 0%, 100% { transform: translateY(-.9px); } 50% { transform: translateY(.9px); } }
+.ljs-pg-beat { animation: ljs-pg-beat var(--ljs-d) ease-in-out infinite; animation-delay: calc(var(--ljs-d) * -.2); }
+@keyframes ljs-pg-tail { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+.ljs-pg-tail { animation: ljs-pg-tail calc(var(--ljs-d) * 2) ease-in-out infinite; }
+@keyframes ljs-pg-peck { 0%, 40%, 66%, 100% { transform: rotate(0deg); } 46% { transform: rotate(-9deg); } 52% { transform: rotate(-9deg); } 72% { transform: rotate(16deg); } 76% { transform: rotate(4deg); } 80% { transform: rotate(16deg); } 86% { transform: rotate(0deg); } }
+.ljs-pg-peck { animation: ljs-pg-peck 5.2s ease-in-out infinite; }
+@keyframes ljs-pg-flick { 0%, 80%, 100% { transform: rotate(0deg); } 85% { transform: rotate(9deg); } 90% { transform: rotate(-3deg); } 95% { transform: rotate(6deg); } }
+.ljs-pg-flick { animation: ljs-pg-flick 3.9s ease-in-out infinite; }
+
+/* ── the air mail ── */
+.ljs-biplane { --ljs-flag-d: .34s; }
+@keyframes ljs-bp-fly { 0%, 100% { transform: translateY(2.6px) rotate(-2.6deg); } 50% { transform: translateY(-2.8px) rotate(2.4deg); } }
+.ljs-bp-fly { animation: ljs-bp-fly 3.8s ease-in-out infinite; }
+@keyframes ljs-bp-prop { 0%, 100% { transform: scaleY(1); opacity: .5; } 50% { transform: scaleY(.12); opacity: .25; } }
+.ljs-bp-prop { animation: ljs-bp-prop .11s linear infinite; }
+@keyframes ljs-bp-exhaust { 0% { transform: translate(0, 0) scale(.4); opacity: 0; } 10% { opacity: .8; } 100% { transform: translate(-84px, -2px) scale(1.5); opacity: 0; } }
+.ljs-bp-exhaust { animation: ljs-bp-exhaust var(--ljs-d, 1.3s) linear infinite; }
+@keyframes ljs-bp-wisp { 0% { transform: translateX(132px); opacity: 0; } 15% { opacity: .75; } 80% { opacity: .75; } 100% { transform: translateX(-44px); opacity: 0; } }
+.ljs-bp-wisp { animation: ljs-bp-wisp 6s linear infinite; }

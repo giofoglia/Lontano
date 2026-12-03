@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Attachment, LetterDesign } from '../types'
 import { baselineRatio, fontById, measureBaselineRatio } from './fonts'
-import { MARGIN_X, PAGE_W, hash, lineHeightFor, luminance } from './geometry'
-import { paperLeft, paperTop, resolvePaper } from './papers'
+import { PAGE_W, hash, lineHeightFor, luminance } from './geometry'
+import './stationery.css'
+import { paperLeft, paperRight, paperTop, resolvePaper } from './papers'
 import type { PaperDef } from './papers'
 import { KeepsakeArt } from './keepsakes'
 
@@ -40,6 +41,8 @@ export interface TextMetrics {
   /** y of the first baseline */
   baseY: number
   darkPaper: boolean
+  /** how the writing takes to the paper: fountain pen or typewriter ribbon */
+  ink: 'pen' | 'type'
   textStyle: CSSProperties
 }
 
@@ -51,19 +54,24 @@ export function useTextMetrics(design: Pick<LetterDesign, 'paperId' | 'customPap
     if (baselineRatio(font.family) === undefined) measureBaselineRatio(font.family).then(() => { if (live) bump(n => n + 1) })
     return () => { live = false }
   }, [font.family])
-  const paper = resolvePaper(design)
+  const ink: 'pen' | 'type' = font.kind === 'typewriter' ? 'type' : 'pen'
+  const resolved = resolvePaper(design)
+  // the sheet reads the ink kind off the paper it is handed, so every caller gets the right ink texture
+  const paper = useMemo(() => ({ ...resolved, ink }), [resolved, ink])
   const px = Math.round(design.fontSize * font.scale * 10) / 10
   const lh = lineHeightFor(design.fontSize)
   const top = paperTop(paper), left = paperLeft(paper)
   const ratio = baselineRatio(font.family) ?? 0.55
   const baseY = top + (lh + ratio * px) / 2
   const darkPaper = luminance(paper.color) < 0.42
-  const width = PAGE_W - left - MARGIN_X
+  const width = PAGE_W - left - paperRight(paper)
+  // ink sinks into paper: a hair of feathering round every stroke; a ribbon leaves a slightly fuzzier, heavier mark
+  const textShadow = ink === 'type' ? '0 0 .9px currentColor, 0 0 .3px currentColor' : font.kind === 'serif' ? '0 0 .5px currentColor' : '0 0 .75px currentColor'
   return {
-    paper, family: font.family, px, lh, top, left, width, baseY, darkPaper,
+    paper, family: font.family, px, lh, top, left, width, baseY, darkPaper, ink,
     textStyle: {
       top, left, width, fontFamily: font.family, fontSize: px, lineHeight: lh + 'px', color: design.inkColor,
-      mixBlendMode: darkPaper ? 'normal' : 'multiply',
+      mixBlendMode: darkPaper ? 'normal' : 'multiply', textShadow,
     },
   }
 }
@@ -76,10 +84,14 @@ export function AttachmentCard({ att, family, ink }: { att: Attachment; family: 
   const rot = rotationFor(att.id)
   const cap = att.caption ? <span className="lc-att-caption" style={{ fontFamily: family, color: ink }}>{att.caption}</span> : null
   if (att.kind === 'photo') {
+    // period prints: most have the wavy deckle edge of old snapshots, some a plain white border
+    const style = hash(att.id + 'p') % 3 === 0 ? 'is-plain' : 'is-deckle'
     return (
-      <span className="lc-att is-photo" style={{ transform: `rotate(${rot}deg)` }}>
-        <img src={att.src} alt={att.caption || ''} draggable={false} />
-        {cap}
+      <span className={'lc-att is-photo ' + style} style={{ transform: `rotate(${rot}deg)` }}>
+        <span className="lc-photo">
+          <span className="lc-photo-img"><img src={att.src} alt={att.caption || ''} draggable={false} /></span>
+          {cap}
+        </span>
       </span>
     )
   }

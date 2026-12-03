@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { LetterDesign, User } from '../../types'
+import { useT } from '../../lib/i18n'
+import './strings'
+import './sealing.css'
+import { Director } from './timeline'
+import type { UiState } from './timeline'
+import { Fallback2D } from './Fallback2D'
+import type { SealingScene } from './scene'
+
+export interface SealingCeremonyProps {
+  design: LetterDesign
+  sender: User
+  recipient: User | null
+  /** fired once the wax has set (also after Skip, and at the end of the flat fallback) */
+  onSealed: () => void
+  /** play the whole ceremony without waiting for the user (replays, demos) */
+  autoPlay?: boolean
+}
+
+type Mode = 'loading' | '3d' | '2d'
+
+const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+let webglOk: boolean | undefined
+/**
+ * True when a hardware accelerated WebGL 2 context can be had. Software rasterisers are sent to the
+ * flat fallback, which looks better than a slide show. localStorage 'lontano.seal3d' = 'force' | 'off'
+ * overrides the check (for testing on odd machines).
+ */
+function canUse3d(): boolean {
+  let pref: string | null = null
+  try { pref = localStorage.getItem('lontano.seal3d') } catch { /* private mode */ }
+  if (pref === 'off') return false
+  if (webglOk === undefined || pref === 'force') {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: pref !== 'force' })
+      webglOk = !!gl
+      gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    } catch { webglOk = false }
+  }
+  return webglOk
+}
+
+const RING = 2 * Math.PI * 19
+
+/**
+ * The sealing ceremony: a candle-lit desk in real-time 3D on which the letter is closed, the wax is
+ * melted and dripped, and the seal is pressed. The visitor does the three gestures (hold, hold, press);
+ * each one also happens by itself after a few seconds. Falls back to a flat sequence without WebGL
+ * or when reduced motion is preferred.
+ */
+export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay = false }: SealingCeremonyProps) {
+  const t = useT()
+  const [mode, setMode] = useState<Mode>(() => (reducedMotion() || !canUse3d() ? '2d' : 'loading'))
+  const [ui, setUi] = useState<UiState>({ phase: 'envelope', waiting: null })
+  const [sealed, setSealed] = useState(false)
+  const [run, setRun] = useState(0)
+  const [skipped, setSkipped] = useState(false)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const actionRef = useRef<HTMLButtonElement>(null)
+  const ringRef = useRef<SVGCircleElement>(null)
+  const directorRef = useRef<Director | null>(null)
+  const sealedCb = useRef(onSealed)
+  sealedCb.current = onSealed
+  const setup = useRef({ design, sender, autoPlay })
+  const [still] = useState(reducedMotion)
+  const start3d = useRef(mode !== '2d')
+
+  const announceSealed = useCallback(() => { setSealed(true); sealedCb.current() }, [])
+
+  useEffect(() => { if (directorRef.current) directorRef.current.auto = autoPlay }, [autoPlay])
+
+  useEffect(() => {
+    if (!start3d.current) return
+    const host = hostRef.current
+    if (!host) return
+    const { design: d, sender: from, autoPlay: auto } = setup.current
+    let cancelled = false
+    let scene: SealingScene | null = null
+    let raf = 0, lastT = 0, visible = true, lost = false, lostTimer = 0
+    let dpr = Math.min(2, window.devicePixelRatio || 1)
+    let slow = 0, frames = 0, cpuMs = 0
+    // a fresh canvas per mount: a context that was force-lost on unmount can never be reused
+    const canvas = document.createElement('canvas')
+    canvas.className = 'seal3d-canvas'
+    canvas.setAttribute('aria-hidden', 'true')
+    host.prepend(canvas)
+
+    const director = new Director(auto, {
+      onUi: setUi,
+      onProgress: p => { if (ringRef.current) ringRef.current.style.strokeDashoffset = String(RING * (1 - p)) },
+      onSealed: announceSealed,
+    })
+    directorRef.current = director
+
+    const tick = (now: number) => {
+      raf = 0
+      if (!scene || cancelled) return
+      const raw = lastT ? (now - lastT) / 1000 : 0
+      lastT = now
+      director.step(Math.min(0.05, raw))
+      frames++
+      // once sealed only the flame moves: half rate is plenty
+      if (!director.done || frames % 2 === 0) {
+        const t0 = performance.now()
+        scene.render(director.frame())
+        cpuMs += (performance.now() - t0 - cpuMs) * 0.1
+      }
+      // adaptive resolution: if frames keep coming late, render fewer pixels
+      if (!director.frozen && raw > 0) {
+        slow = raw > 0.03 ? slow + 1 : Math.max(0, slow - 2)
+        if (slow > 24 && dpr > 1) { dpr = Math.max(1, dpr - 0.5); scene.setPixelRatio(dpr); slow = 0 }
+      }
+      schedule()
+    }
+    const schedule = () => { if (!raf && scene && visible && !lost && !document.hidden && !cancelled) raf = requestAnimationFrame(tick) }
+    const wake = () => { lastT = 0; schedule() }
+
+    const io = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; if (visible) wake() })
+    io.observe(host)
+    const ro = new ResizeObserver(() => {
+      const r = host.getBoundingClientRect()
+      if (scene && r.width > 0 && r.height > 0) scene.resize(Math.round(r.width), Math.round(r.height), dpr)
+    })
+    ro.observe(host)
+    document.addEventListener('visibilitychange', wake)
+    const giveUp = () => { if (!cancelled) setMode('2d') }
+    const onLost = (e: Event) => { e.preventDefault(); lost = true; lostTimer = window.setTimeout(giveUp, 2500) }
+    const onRestored = () => { clearTimeout(lostTimer); lost = false; try { scene?.restore() } catch { giveUp() } wake() }
+    canvas.addEventListener('webglcontextlost', onLost)
+    canvas.addEventListener('webglcontextrestored', onRestored)
+
+    ;(async () => {
+      try {
+        const [mod, emb] = await Promise.all([import('./scene'), import('./emblem')])
+        const lite = Math.min(window.innerWidth, window.innerHeight) < 600
+        const emblem = await emb.rasteriseEmblem(d.envelope.sealEmblem, from.name, lite ? 384 : 512)
+        try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 800))]) } catch { /* no font loading API */ }
+        if (cancelled) return
+        const r = host.getBoundingClientRect()
+        scene = mod.createSealingScene({
+          canvas, design: d, senderName: from.name, senderPlace: from.place.name, emblem,
+          width: Math.max(2, Math.round(r.width)), height: Math.max(2, Math.round(r.height)), dpr, lite,
+        })
+        scene.render(director.frame())
+        setMode('3d')
+        actionRef.current?.focus({ preventScroll: true })
+        schedule()
+      } catch (err) {
+        if (import.meta.env.DEV) console.warn('[sealing] 3D scene unavailable, using the flat sequence', err)
+        giveUp()
+      }
+    })()
+
+    if (import.meta.env.DEV) {
+      // deterministic stills for screenshots: __sealing.seek(seconds, depth)
+      (window as unknown as Record<string, unknown>).__sealing = {
+        seek: (s: number, depth?: number) => { director.seek(s, depth); director.wall = s * 1.37; scene?.render(director.frame()); return !!scene },
+        play: (auto2 = true) => director.restart(auto2),
+        stats: () => ({ ...scene?.stats(), cpuMs, frames, s: director.s, done: director.done }),
+        director,
+      }
+    }
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
+      clearTimeout(lostTimer)
+      io.disconnect()
+      ro.disconnect()
+      document.removeEventListener('visibilitychange', wake)
+      canvas.removeEventListener('webglcontextlost', onLost)
+      canvas.removeEventListener('webglcontextrestored', onRestored)
+      try { scene?.dispose() } catch { /* context already gone */ }
+      scene = null
+      canvas.remove()
+      if (directorRef.current === director) directorRef.current = null
+      if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__sealing
+    }
+  }, [announceSealed])
+
+  // ---- input: one big forgiving target; pointer, touch and keyboard all "hold" the same thing
+  const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
+    directorRef.current?.press()
+  }
+  const up = () => directorRef.current?.release()
+  const keyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return
+    e.preventDefault()
+    if (!e.repeat) directorRef.current?.press()
+  }
+  const keyUp = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return
+    e.preventDefault()
+    directorRef.current?.release()
+  }
+
+  const skip = () => {
+    if (mode === '2d') { setSkipped(true); return }
+    directorRef.current?.finish()
+  }
+  const replay = () => {
+    if (mode === '2d') { setSkipped(false); setRun(r => r + 1); return }
+    directorRef.current?.restart()
+    actionRef.current?.focus({ preventScroll: true })
+  }
+
+  const phase = ui.phase
+  const interactive = mode === '3d' && !autoPlay && (phase === 'heat' || phase === 'drip' || phase === 'press')
+  const hint = !interactive || !ui.waiting ? '' : t(ui.waiting === 'press' ? 'composer.seal3d.hint.press' : 'composer.seal3d.hint.hold')
+  const caption = mode === 'loading' ? t('composer.seal3d.loading') : t('composer.seal3d.' + phase)
+  const showRing = mode === '3d' && (phase === 'heat' || phase === 'drip' || phase === 'press')
+
+  return (
+    <div className="seal3d" ref={hostRef} data-mode={mode} data-phase={phase} data-waiting={interactive && ui.waiting ? '' : undefined} data-sealed={sealed ? '' : undefined}
+      role="group" aria-label={t('composer.seal3d.stage')}>
+      {mode !== '2d' && <div className="seal3d-vignette" aria-hidden="true" />}
+      {mode === '2d' && <Fallback2D key={run} design={design} sender={sender} recipient={recipient} still={still} finished={skipped || (sealed && run === 0 && start3d.current)} onDone={announceSealed} />}
+      {mode !== '2d' && (
+        <button type="button" ref={actionRef} className="seal3d-action"
+          aria-label={interactive ? `${caption}. ${t(phase === 'press' ? 'composer.seal3d.hint.press' : 'composer.seal3d.hint.hold')}. ${t('composer.seal3d.hint.keys')}` : caption}
+          onPointerDown={down} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onBlur={up}
+          onKeyDown={keyDown} onKeyUp={keyUp} onContextMenu={e => e.preventDefault()} />
+      )}
+      {mode !== '2d' && (
+        <div className="seal3d-hud">
+          <svg className="seal3d-ring" viewBox="0 0 44 44" aria-hidden="true" data-on={showRing ? '' : undefined}>
+            <circle cx="22" cy="22" r="19" className="seal3d-ring-track" />
+            <circle cx="22" cy="22" r="19" className="seal3d-ring-fill" ref={ringRef} strokeDasharray={RING} strokeDashoffset={RING} transform="rotate(-90 22 22)" />
+            <circle cx="22" cy="22" r="6.5" className="seal3d-ring-dot" />
+          </svg>
+          <div className="seal3d-words">
+            <p className="seal3d-caption" aria-live="polite">{caption}</p>
+            <p className="seal3d-hint">{hint}</p>
+          </div>
+        </div>
+      )}
+      {!sealed
+        ? <button type="button" className="seal3d-skip" onClick={skip}>{t('composer.seal3d.skip')}</button>
+        : !still && <button type="button" className="seal3d-skip" onClick={replay}>{t('composer.seal3d.replay')}</button>}
+    </div>
+  )
+}
+
+export default SealingCeremony

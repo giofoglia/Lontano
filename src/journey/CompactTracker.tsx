@@ -5,6 +5,7 @@ import { useNow } from '../lib/clock'
 import { useT } from '../lib/i18n'
 import { landRings } from './land'
 import { kmAt, pointAtKm, travelledCoords } from './position'
+import { CourierSprite, SPRITE_ANCHOR, SPRITE_H } from './sprites'
 import { TRANSPORTS } from './transports'
 import type { LonLat } from './geo'
 
@@ -99,9 +100,12 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
   const pct = journey.totalKm > 0 ? Math.round((km / journey.totalKm) * 100) : 100
   const done = travelledCoords(journey, km).map(base.path).join('')
   const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
-  const Icon = TRANSPORTS[mode].icon
   const west = p.bearing > 180
-  const iconSize = Math.max(13, Math.min(20, h * 0.15))
+  const iconSize = Math.max(16, Math.min(26, h * 0.2))
+  const waiting = arrived || nowMs < letter.sentAt
+  // the sprite stands on the letter's dot; flyers hover a little above it
+  const flying = TRANSPORTS[mode].medium === 'air' && !waiting
+  const drop = (1 - SPRITE_ANCHOR[mode].y / SPRITE_H) * 100 - (flying ? 30 : 0)
 
   return (
     <div ref={box} className={'lj-compact' + (arrived ? ' lj-arrived' : '') + (className ? ' ' + className : '')}
@@ -119,8 +123,8 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
         {!arrived && <circle cx={mx} cy={myy} r="5" className="lj-c-pulse" />}
         <circle cx={mx} cy={myy} r="2.6" className="lj-c-letter" />
       </svg>
-      <span className="lj-c-icon" style={{ left: `${(mx / w) * 100}%`, top: `${(myy / h) * 100}%`, transform: `translate(-50%, -115%) scaleX(${west ? -1 : 1})` }}>
-        <Icon size={iconSize} />
+      <span className="lj-c-icon" style={{ left: `${(mx / w) * 100}%`, top: `${(myy / h) * 100}%`, transform: `translate(-50%, ${(drop - 100).toFixed(1)}%) scaleX(${west ? -1 : 1})` }}>
+        <span className="lj-c-bob"><CourierSprite mode={mode} motion={waiting ? 'resting' : 'still'} size={iconSize} /></span>
       </span>
       <span className="lj-c-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
       {arrived && <span className="lj-c-stamp">{t('journey.compact.arrived')}</span>}

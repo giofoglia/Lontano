@@ -3,10 +3,11 @@ import type { Attachment, LetterDesign } from '../types'
 import { useT } from '../lib/i18n'
 import './strings'
 import './composer.css'
+import './stationery.css'
 import { MARGIN_BOTTOM, PAGE_H, PAGE_W, quantizeHeight } from './geometry'
 import { PaperSheet } from './papers'
 import { keepsakeById } from './keepsakes'
-import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
+import { AttachmentCard, SheetStage, rotationFor, useTextMetrics } from './sheet'
 
 export interface LetterViewProps {
   design: LetterDesign
@@ -48,7 +49,7 @@ export function LetterView({ design }: LetterViewProps) {
     <div className={'lc-view' + (atts.length ? ' has-atts' : '')}>
       <div className="lc-view-sheet">
         <SheetStage height={height}>
-          <PaperSheet paper={m.paper} height={height} lh={m.lh} baseY={m.baseY}>
+          <PaperSheet paper={m.paper} height={height} lh={m.lh} baseY={m.baseY} folded>
             <div ref={textRef} className="lc-ink-text" style={m.textStyle} lang="">{design.text}{'​'}</div>
             {design.drawing && (
               <img className="lc-ink-drawing" src={design.drawing} alt={t('composer.view.drawingAlt')} draggable={false}
@@ -62,8 +63,9 @@ export function LetterView({ design }: LetterViewProps) {
         <aside className="lc-view-atts" aria-label={t('composer.view.enclosed')}>
           <h3 className="lc-view-atts-title">{t('composer.view.enclosed')}</h3>
           <ul>
-            {atts.map(a => (
-              <li key={a.id}>
+            {atts.map((a, i) => (
+              // spilled from the envelope: each thing lands a little off the others
+              <li key={a.id} className={'is-' + a.kind} style={{ ['--dx' as string]: `${Math.round(rotationFor(a.id + 'x') * 3)}px`, ['--dy' as string]: `${Math.round(rotationFor(a.id + 'y') * 2) + (i % 2 ? 10 : 0)}px` }}>
                 <button type="button" className="lc-att-btn" onClick={() => setZoom(a)} aria-label={t('composer.view.enlarge', { what: label(a) })}>
                   <AttachmentCard att={a} family={m.family} ink={design.inkColor} />
                 </button>
