@@ -15,7 +15,7 @@ import { sunAt } from './geo'
 import { pointAtKm, positionAt, travelledCoords } from './position'
 import { CourierSprite, SPRITE_ANCHOR, SPRITE_H, SPRITE_W } from './sprites'
 import { TRANSPORTS } from './transports'
-import { MAP_COLORS, buildingExtrusion, hazeSky, vintageStyle } from './vintageStyle'
+import { MAP_COLORS, addStyleImage, buildingExtrusion, hazeSky, vintageStyle } from './vintageStyle'
 import { CHASE, HAS_3D, angDiff, chaseZoom, chordBearing, metresPerPixel, min3dZoom } from './courier3d/pathing'
 import type { CourierLayer } from './courier3d/layer'
 import './courier3dStrings'
@@ -291,6 +291,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
 
     map.setMissingStyleImageResolver(id => {
       if (!id.startsWith('lj-') || map.hasImage(id)) return
+      if (addStyleImage(map, id)) return
       const img = dotImage(id)
       if (img) map.addImage(id, img, { pixelRatio: 2 })
     })

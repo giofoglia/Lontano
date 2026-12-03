@@ -2,6 +2,7 @@
 // Parchment land, grey-green seas with an engraved coastline, sepia roads, serif lettering.
 import type { StyleSpecification, LayerSpecification, ExpressionSpecification, SkySpecification } from 'maplibre-gl'
 import type { Lang } from '../types'
+export { addStyleImage } from './mapGlyphs'
 
 export const MAP_COLORS = {
   paper: '#ecdcb9',
@@ -54,6 +55,71 @@ const isPoly: ExpressionSpecification = ['match', ['geometry-type'], ['Polygon',
 const cls = (...c: string[]): ExpressionSpecification => ['match', ['get', 'class'], c, true, false]
 const notTunnel: ExpressionSpecification = ['!=', ['get', 'brunnel'], 'tunnel']
 
+const POI_LAYOUT = {
+  'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.85, 'text-justify': 'auto',
+  'text-max-width': 8, 'text-padding': 3, 'icon-padding': 1,
+  'text-pitch-alignment': 'viewport', 'text-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport',
+}
+const sub = (...c: string[]): ExpressionSpecification => ['match', ['get', 'subclass'], c, true, false]
+const nameHas = (...words: string[]): ExpressionSpecification => ['any', ...words.map(w => ['in', w, ['coalesce', ['get', 'name'], '']] as ExpressionSpecification)]
+const isCathedral = nameHas('Basilica', 'Cattedrale', 'Duomo', 'Cathedral', 'Cathédrale', 'Kathedrale', 'Catedral')
+const isFountain: ExpressionSpecification = ['any', sub('fountain'), nameHas('Fontana', 'Fountain', 'Fontaine', 'Brunnen')]
+// the classes of the OpenMapTiles `poi` layer that belong in a nineteenth century town plan
+const LANDMARK: ExpressionSpecification = ['any',
+  cls('place_of_worship', 'castle', 'museum', 'theatre', 'monument', 'harbor', 'ferry_terminal', 'cemetery'),
+  ['all', cls('attraction'), sub('attraction')],
+  ['all', cls('town_hall'), sub('townhall', 'courthouse')],
+  ['all', cls('college'), sub('university')],
+  ['all', cls('hospital'), sub('hospital')],
+  ['all', cls('grocery'), sub('marketplace')],
+  ['all', cls('post'), sub('post_office')],
+  sub('lighthouse'), isFountain,
+]
+const GRAND: ExpressionSpecification = ['any', isCathedral, cls('harbor', 'ferry_terminal'), sub('lighthouse', 'townhall'), ['all', cls('castle'), ['!', sub('ruins')]]]
+const POI_ICON: ExpressionSpecification = ['case',
+  sub('lighthouse'), 'lj-g-lighthouse',
+  isFountain, 'lj-g-fountain',
+  ['match', ['get', 'class'],
+    'place_of_worship', ['case', isCathedral, 'lj-g-cathedral', 'lj-g-church'],
+    'castle', ['case', sub('ruins'), 'lj-g-ruin', 'lj-g-castle'],
+    ['museum', 'art_gallery'], 'lj-g-museum',
+    'theatre', 'lj-g-theatre',
+    ['monument', 'attraction'], 'lj-g-monument',
+    ['harbor', 'ferry_terminal'], 'lj-g-harbour',
+    'town_hall', 'lj-g-hall',
+    'college', 'lj-g-university',
+    'hospital', 'lj-g-hospital',
+    'grocery', 'lj-g-market',
+    'cemetery', 'lj-g-cemetery',
+    'post', 'lj-g-post',
+    'lj-g-dot'],
+]
+// lower keys are placed first: the grand buildings, then the churches and sights, then the rest
+const POI_SORT: ExpressionSpecification = ['+', ['coalesce', ['get', 'rank'], 99],
+  ['case', GRAND, 0, cls('place_of_worship', 'museum', 'monument', 'theatre', 'post'), 400, 800]]
+
+function poiLayers(name: ExpressionSpecification): LayerSpecification[] {
+  const named: ExpressionSpecification = ['has', 'name']
+  const rank: ExpressionSpecification = ['coalesce', ['get', 'rank'], 99]
+  // the first sights of a town, already at z14: churches, palaces, museums, monuments (post offices, colleges and the like wait)
+  const firstRank: ExpressionSpecification = ['all', LANDMARK, ['!', cls('post', 'college', 'hospital', 'grocery')], ['<=', rank, 12]]
+  const mk = (id: string, minzoom: number, filter: ExpressionSpecification, size: number, paint: Record<string, unknown> = {}): LayerSpecification => ({
+    id, type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom, filter: ['all', named, filter],
+    layout: {
+      ...POI_LAYOUT, 'text-field': name, 'text-font': REGULAR, 'text-size': ['interpolate', ['linear'], ['zoom'], 14, size, 18, size + 2],
+      'icon-image': POI_ICON, 'icon-size': ['case', GRAND, 1.1, 0.9], 'symbol-sort-key': POI_SORT,
+    },
+    paint: { 'text-color': C.ink, 'text-halo-color': C.halo, 'text-halo-width': 1.4, 'text-halo-blur': 0.6, ...paint },
+  }) as LayerSpecification
+  return [
+    // cafes, inns, bakeries, apothecaries, booksellers: only at the doorstep, and they give way to everything
+    mk('poi-shops', 17, ['any', cls('cafe', 'bakery', 'pharmacy'), ['all', cls('lodging'), sub('hotel')], ['all', cls('library'), sub('books', 'library')]], 9.5, { 'text-color': C.inkSoft }),
+    mk('poi-minor', 16, ['all', LANDMARK, ['!', GRAND], ['>', ['coalesce', ['get', 'rank'], 99], 60]], 10),
+    mk('poi-mid', 15, ['all', LANDMARK, ['!', GRAND], ['!', firstRank], ['<=', rank, 60]], 10.5),
+    mk('poi-grand', 14, ['any', GRAND, firstRank], 11.5),
+  ]
+}
+
 export function vintageStyle(lang: Lang): StyleSpecification {
   const name: ExpressionSpecification = ['coalesce', ['get', `name:${lang}`], ['get', 'name:latin'], ['get', 'name']]
   const src = 'omt'
@@ -84,6 +150,23 @@ export function vintageStyle(lang: Lang): StyleSpecification {
     {
       id: 'wood', type: 'fill', source: src, 'source-layer': 'landcover', filter: ['all', isPoly, cls('wood')],
       paint: { 'fill-color': C.wood, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.22, 10, 0.3, 14, 0.2] },
+    },
+    // engraver's textures, only near the ground: tree tufts in the woods, tufts of grass, furrowed fields
+    {
+      id: 'farmland', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 10, filter: ['all', isPoly, cls('farmland')],
+      paint: { 'fill-pattern': 'lj-p-farm', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0, 11.5, 0.8, 17, 0.6] },
+    },
+    {
+      id: 'wood-hatch', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 10, filter: ['all', isPoly, cls('wood')],
+      paint: { 'fill-pattern': 'lj-p-wood', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0, 11.5, 0.85, 17, 0.6] },
+    },
+    {
+      id: 'grass-hatch', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 12, filter: ['all', isPoly, cls('grass')],
+      paint: { 'fill-pattern': 'lj-p-grass', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 13.5, 0.8] },
+    },
+    {
+      id: 'cemetery-hatch', type: 'fill', source: src, 'source-layer': 'landuse', minzoom: 13, filter: ['all', isPoly, cls('cemetery')],
+      paint: { 'fill-pattern': 'lj-p-cemetery', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 14, 0.9] },
     },
     { id: 'park', type: 'fill', source: src, 'source-layer': 'park', minzoom: 9, filter: isPoly, paint: { 'fill-color': C.wood, 'fill-opacity': 0.14 } },
     {
@@ -172,7 +255,17 @@ export function vintageStyle(lang: Lang): StyleSpecification {
       paint: { 'line-color': C.border, 'line-opacity': 0.4, 'line-width': 0.6, 'line-dasharray': [2, 4] },
     },
 
-    // ── lettering ──
+    // ── lettering ── (later layers win the room, so the humblest come first)
+    label('label-housenumber', 'housenumber', ['has', 'housenumber'], {
+      'text-field': ['get', 'housenumber'], 'text-font': ITALIC, 'text-size': 8.5, 'text-padding': 2, 'text-pitch-alignment': 'viewport',
+    }, { 'text-color': C.inkSoft, 'text-opacity': 0.65, 'text-halo-width': 1 }, { minzoom: 18, maxzoom: 19.5 }),
+    label('label-stream', 'waterway', ['all', isLine, ['has', 'name'], ['!', cls('river', 'canal')]], {
+      'symbol-placement': 'line', 'text-font': ITALIC, 'text-size': 10, 'text-letter-spacing': 0.06, 'symbol-spacing': 350,
+    }, { 'text-color': C.seaInk }, { minzoom: 13.5 }),
+    label('label-park', 'park', ['all', ['has', 'name'], ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false]], {
+      ...POI_LAYOUT, 'icon-image': 'lj-g-tree', 'icon-size': 0.8, 'text-font': ITALIC, 'text-size': 10.5,
+      'symbol-sort-key': ['get', 'rank'],
+    }, { 'text-color': '#5c5a30' }, { minzoom: 14 }),
     label('label-river', 'waterway', ['all', isLine, cls('river', 'canal')], {
       'symbol-placement': 'line', 'text-font': ITALIC, 'text-size': 12, 'text-letter-spacing': 0.1, 'symbol-spacing': 400,
     }, { 'text-color': C.seaInk }, { minzoom: 10 }),
@@ -187,11 +280,48 @@ export function vintageStyle(lang: Lang): StyleSpecification {
       'text-font': ITALIC, 'text-size': 12, 'text-letter-spacing': 0.08, 'text-max-width': 6,
     }, { 'text-color': C.seaInk, 'text-halo-color': 'rgba(183,199,187,0.6)' }, { minzoom: 7 }),
 
-    label('label-road', 'transportation_name', ['all', isLine, cls('primary', 'secondary', 'tertiary', 'trunk', 'minor')], {
-      'symbol-placement': 'line', 'text-font': ITALIC, 'text-size': 11.5, 'text-letter-spacing': 0.04,
-    }, { 'text-color': C.inkSoft }, { minzoom: 14 }),
+    // street names in small capitals along the street, the lesser ones only close in
+    label('label-road', 'transportation_name', ['all', isLine, cls('primary', 'secondary', 'tertiary', 'trunk')], {
+      'symbol-placement': 'line', 'text-font': CAPS, 'text-letter-spacing': 0.08, 'symbol-spacing': 320, 'text-max-angle': 35,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 9.5, 16, 11.5, 18, 13],
+    }, { 'text-color': C.inkSoft }, { minzoom: 13.5 }),
+    label('label-street', 'transportation_name', ['all', isLine, cls('minor')], {
+      'symbol-placement': 'line', 'text-font': CAPS, 'text-letter-spacing': 0.06, 'symbol-spacing': 300, 'text-max-angle': 35,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 15, 9, 17, 11, 19, 12.5],
+    }, { 'text-color': C.inkSoft }, { minzoom: 15 }),
+    label('label-lane', 'transportation_name', ['all', isLine, ['any', cls('service'), ['all', cls('path'), ['match', ['get', 'subclass'], ['pedestrian', 'footway', 'steps'], true, false]]]], {
+      'symbol-placement': 'line', 'text-font': CAPS, 'text-letter-spacing': 0.05, 'symbol-spacing': 280, 'text-max-angle': 35,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 16, 8.5, 18, 10.5],
+    }, { 'text-color': C.inkSoft, 'text-opacity': 0.9 }, { minzoom: 16 }),
+    // road numbers in little ink cartouches, standing upright
+    label('label-road-ref', 'transportation_name', ['all', isLine, ['has', 'ref'], cls('motorway', 'trunk', 'primary')], {
+      'symbol-placement': 'line', 'symbol-spacing': 700, 'text-field': ['get', 'ref'], 'text-font': REGULAR, 'text-size': 9.5,
+      'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport',
+      'icon-image': 'lj-shield', 'icon-text-fit': 'both', 'text-padding': 30,
+    }, { 'text-color': C.ink, 'text-halo-width': 0 }, { minzoom: 10 }),
 
-    label('label-hamlet', 'place', cls('hamlet', 'suburb', 'neighbourhood', 'quarter', 'isolated_dwelling'), {
+    // landmarks: an engraved glyph and a name, the grand ones first, the humble ones only at the doorstep
+    ...poiLayers(name),
+    label('label-station', 'poi', ['all', ['has', 'name'], cls('railway'), ['match', ['get', 'subclass'], ['station', 'halt'], true, false]], {
+      ...POI_LAYOUT, 'icon-image': 'lj-g-station', 'icon-size': 1.05, 'text-font': CAPS, 'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 10, 16, 12.5],
+      'symbol-sort-key': ['get', 'rank'],
+    }, { 'text-color': C.ink }, { minzoom: 12.5 }),
+    label('label-peak', 'mountain_peak', ['all', ['has', 'name'], cls('peak', 'volcano'), ['<=', ['coalesce', ['get', 'rank'], 9], 2]], {
+      ...POI_LAYOUT, 'icon-image': 'lj-g-peak', 'icon-size': 0.8, 'text-font': ITALIC, 'text-size': 10.5,
+      'text-field': ['case', ['has', 'ele'], ['format', name, {}, '\n', {}, ['concat', ['to-string', ['get', 'ele']], ' m'], { 'font-scale': 0.85 }], name],
+      'symbol-sort-key': ['get', 'rank'],
+    }, { 'text-color': C.inkSoft }, { minzoom: 10.5 }),
+    label('label-airfield', 'aerodrome_label', ['has', 'name'], {
+      ...POI_LAYOUT, 'icon-image': 'lj-g-airfield', 'icon-size': 0.9, 'text-font': ITALIC, 'text-size': 10.5,
+    }, { 'text-color': C.inkSoft }, { minzoom: 11 }),
+
+    label('label-quarter', 'place', cls('suburb', 'quarter', 'neighbourhood'), {
+      'text-font': CAPS, 'text-transform': 'uppercase', 'text-max-width': 9,
+      'text-letter-spacing': ['interpolate', ['linear'], ['zoom'], 12.5, 0.2, 16, 0.4],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, ['match', ['get', 'class'], 'suburb', 11, 9.5], 16, ['match', ['get', 'class'], 'suburb', 14, 12]],
+      'symbol-sort-key': ['get', 'rank'], 'text-pitch-alignment': 'viewport',
+    }, { 'text-color': '#7a5f47', 'text-halo-width': 1.6, 'text-opacity': ['interpolate', ['linear'], ['zoom'], 16, 1, 16.8, 0] }, { minzoom: 12.5, maxzoom: 16.8 }),
+    label('label-hamlet', 'place', cls('hamlet', 'isolated_dwelling'), {
       'text-font': ITALIC, 'text-size': 12,
     }, { 'text-color': C.inkSoft }, { minzoom: 12.5 }),
     label('label-village', 'place', cls('village'), {
