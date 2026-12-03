@@ -209,7 +209,7 @@ Buenos Aires||-58.3616|-34.6037
 Montevideo||-56.2045|-34.9111
 Rio Grande||-52.0986|-32.035
 Santos||-46.3036|-23.9808
-Rio de Janeiro||-43.1629|-22.8968
+Rio de Janeiro||-43.181|-22.893
 Salvador|Salvador de Bahia|-38.5214|-12.9677
 Recife||-34.8611|-8.0539
 Fortaleza||-38.5233|-3.7072

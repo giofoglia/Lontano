@@ -275,9 +275,8 @@ export function WaxSealArt({ color, emblem, initial, uid, cheap }: WaxSealArtPro
             <circle r="31.5" fill={lo} opacity=".28" />
             <path d="M-22.3 22.3 A31.5 31.5 0 0 1 22.3 -22.3" fill="none" stroke={lo} strokeWidth="2.4" opacity=".8" strokeLinecap="round" />
             <path d="M22.3 -22.3 A31.5 31.5 0 0 1 -22.3 22.3" fill="none" stroke={hi} strokeWidth="2" opacity=".7" strokeLinecap="round" />
-            {emb(lo, 1.1, 1.3, 0.85)}
-            {emb(hi, -0.9, -1, 0.75)}
-            {emb(shade(color, metal ? 0.2 : 0.1))}
+            {emb(hi, 1, 1.1, 0.7)}
+            {emb(shade(color, -0.62), 0, 0, 0.92)}
           </g>
           <ellipse cx="-27" cy="-29" rx="9" ry="3.2" fill="#fff" opacity={metal ? 0.4 : 0.22} transform="rotate(-42 -27 -29)" />
         </g>

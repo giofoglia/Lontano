@@ -155,15 +155,16 @@ function routerOrder(mode: LandMode, gcKm: number): RouterId[] {
  * A road route between two points: asks the routers in turn, with retries and a pause between rounds.
  * 'noroute' only when the routers agree that no road connects the two; 'error' when none of them answered.
  */
-async function road(a: LonLat, b: LonLat, mode: LandMode, qa: LonLat = a, qb: LonLat = b): Promise<RoadResult> {
+async function road(a: LonLat, b: LonLat, mode: LandMode, qa: LonLat = a, qb: LonLat = b, dryShod = false): Promise<RoadResult> {
   const gc = haversineKm(a, b)
   const order = routerOrder(mode, gc)
-  const key = `${order.includes('fossgis-foot') ? 'f' : 'c'}|${fmt(a)}|${fmt(b)}|${fmt(qa)}|${fmt(qb)}`
+  const key = `${order.includes('fossgis-foot') ? 'f' : 'c'}${dryShod ? 'd' : ''}|${fmt(a)}|${fmt(b)}|${fmt(qa)}|${fmt(qb)}`
   const hit = roadCache.get(key)
   if (hit) return hit
   // long hauls take the servers a while and the answers are large
   const timeoutMs = Math.min(45000, 9000 + gc * 4)
   const refused = new Set<RouterId>()
+  let wet: RoadOk | null = null
   const rounds: RouterId[] = [...order, ...order.slice(0, 2)]
   for (let i = 0; i < rounds.length; i++) {
     const id = rounds[i]
@@ -175,22 +176,25 @@ async function road(a: LonLat, b: LonLat, mode: LandMode, qa: LonLat = a, qb: Lo
     const r = await job
     if (r.ok) {
       delete sickUntil[id]
+      // between a town and its own quay a route that boards a ferry is the wrong one: see what the next router says
+      if (dryShod && r.segments.some(x => x.ferry) && !wet && i < order.length - 1) { wet = r; continue }
+      const pick = wet && r.segments.some(x => x.ferry) ? wet : r
       if (roadCache.size > 60) roadCache.clear()
-      roadCache.set(key, r)
-      return r
+      roadCache.set(key, pick)
+      return pick
     }
-    if (r.reason === 'noroute') { refused.add(id); if (refused.size >= Math.min(2, order.length)) return r }
+    if (r.reason === 'noroute') { refused.add(id); if (refused.size >= Math.min(2, order.length)) return wet ?? r }
     else sickUntil[id] = Date.now() + 60000
   }
-  return { ok: false, reason: refused.size ? 'noroute' : 'error' }
+  return wet ?? { ok: false, reason: refused.size ? 'noroute' : 'error' }
 }
 
 /** Name for a ferry landing: nearest known harbour or city, else Photon reverse geocoding (once), else coordinates. */
 async function landingPlace(p: LonLat, not?: string): Promise<Place> {
-  let best: Port | null = null, bd = 9
+  let best: Port | null = null, bd = 6
   for (const port of PORTS) { const d = haversineKm(p, ll(port)); if (d < bd && portName(port) !== not) { bd = d; best = port } }
   if (best) return { name: portName(best), lon: p[0], lat: p[1] }
-  const near = nearestCity(p[0], p[1], 8)
+  const near = nearestCity(p[0], p[1], 6)
   if (near && cityToPlace(near.city).name !== not) return { ...cityToPlace(near.city), lon: p[0], lat: p[1] }
   for (const lang of getLang() === 'en' ? ['&lang=en'] : ['&lang=' + getLang(), '']) {
     try {
@@ -201,12 +205,12 @@ async function landingPlace(p: LonLat, not?: string): Promise<Place> {
       if (!res.ok) continue
       const f = (await res.json()).features?.[0]?.properties
       const name = f?.city ?? f?.town ?? f?.village ?? (f?.type === 'city' || f?.type === 'district' || f?.type === 'locality' ? f?.name : undefined) ?? f?.county
-      if (name) return { name, country: f.country, lon: p[0], lat: p[1] }
+      if (name && name !== not) return { name, country: f.country, lon: p[0], lat: p[1] }
       break
     } catch { break }
   }
   const far = nearestCity(p[0], p[1], 80)
-  if (far) return { ...cityToPlace(far.city), lon: p[0], lat: p[1] }
+  if (far && cityToPlace(far.city).name !== not) return { ...cityToPlace(far.city), lon: p[0], lat: p[1] }
   return { name: `${Math.abs(p[1]).toFixed(1)}°${p[1] >= 0 ? 'N' : 'S'} ${Math.abs(p[0]).toFixed(1)}°${p[0] >= 0 ? 'E' : 'W'}`, lon: p[0], lat: p[1] }
 }
 
@@ -217,7 +221,12 @@ async function roadLegs(r: RoadOk, from: Place, to: Place, land: LandMode, sea: 
   for (let i = 1; i < segs.length; i++) {
     // the two ends of a short crossing must not get the same name (both shores of a strait lie near one harbour)
     let stop = await landingPlace(segs[i].coords[0])
-    if (stop.name === stops[i - 1].name) stop = await landingPlace(segs[i].coords[0], stop.name)
+    if (stop.name === stops[i - 1].name) {
+      // rename whichever end lies farther from the place they were both named after
+      const prevPt = segs[i - 1].coords[0]
+      if (i > 1 && haversineKm(prevPt, ll(stop)) > 3) stops[i - 1] = await landingPlace(prevPt, stop.name)
+      else stop = await landingPlace(segs[i].coords[0], stop.name)
+    }
     stops.push(stop)
   }
   stops.push(to)
@@ -234,9 +243,9 @@ function fallbackLandLeg(from: Place, to: Place, mode: LandMode): JourneyLeg {
  * Land legs between two places; null when no road connects them.
  * `qFrom`/`qTo`: the point handed to the router instead of the place itself (the quay beside a dock).
  */
-async function landLegs(from: Place, to: Place, land: LandMode, sea: SeaMode, qFrom?: LonLat, qTo?: LonLat): Promise<JourneyLeg[] | null> {
+async function landLegs(from: Place, to: Place, land: LandMode, sea: SeaMode, qFrom?: LonLat, qTo?: LonLat, dryShod = false): Promise<JourneyLeg[] | null> {
   if (haversineKm(ll(from), ll(to)) < 0.03) return []
-  const r = await road(ll(from), ll(to), land, qFrom ?? ll(from), qTo ?? ll(to))
+  const r = await road(ll(from), ll(to), land, qFrom ?? ll(from), qTo ?? ll(to), dryShod)
   if (r.ok) return roadLegs(r, from, to, land, sea)
   if (r.reason === 'noroute') return null
   return [fallbackLandLeg(from, to, land)]
@@ -322,8 +331,8 @@ async function seaJourney(from: Place, to: Place, land: LandMode, sea: SeaMode, 
     attempt++
     const pa = dockPlace(pair.a, ha, from, pair.ownA), pb = dockPlace(pair.b, hb, to, pair.ownB)
     const [la, lb] = await Promise.all([
-      landLegs(from, pa, land, sea, undefined, ha.quay),
-      landLegs(pb, to, land, sea, hb.quay, undefined),
+      landLegs(from, pa, land, sea, undefined, ha.quay, pair.ownA),
+      landLegs(pb, to, land, sea, hb.quay, undefined, pair.ownB),
     ])
     const seaLeg = mkLeg(sea, pa, pb, unwrap(course), 'lanes')
     // in the harbour town itself a missing road is only a few streets: draw them rather than look for another port

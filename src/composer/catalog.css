@@ -27,8 +27,7 @@
 @media (min-width: 900px) {
   .lk-chips { flex-wrap: wrap; overflow: visible; }
   .lk-scroll { max-height: 430px; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  .lk-picker .lc-grid.is-stamps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .lk-picker .lc-grid.is-stamps .lc-swatch.is-wide { grid-column: span 1; }
+  .lk-picker .lc-grid.is-stamps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .lk-picker .lc-grid.is-wax { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 @media (max-width: 899px) {

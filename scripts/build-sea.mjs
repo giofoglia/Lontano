@@ -72,7 +72,7 @@ async function pool(items, n, fn) {
   return out
 }
 
-const { shapeOf, waterRoute, repairLane } = makeRouter(wt, { debug: false })
+const { shapeOf, waterRoute, repairLane, lockRoute } = makeRouter(wt, { debug: false })
 
 // ── 1. the lane network ──────────────────────────────────────────────────────
 
@@ -167,6 +167,40 @@ async function buildNetwork() {
   return { nodes, edges: outEdges, lost, droppedLanes }
 }
 
+// ── 1b. canals with locks ────────────────────────────────────────────────────
+
+/** Canals whose lock chambers are narrower than a z12 cell: routed on the z14 raster between two points on water. */
+const LOCK_CANALS = [
+  { name: 'Panama Canal', a: [-79.925, 9.335], b: [-79.555, 8.905] },
+]
+
+async function addCanals(net) {
+  const file = path.join(wt.cacheDir, 'canals.json')
+  const cache = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}
+  for (const c of LOCK_CANALS) {
+    const key = JSON.stringify(c)
+    const shape = cache[key] ?? (cache[key] = await lockRoute(c.a, c.b))
+    if (!shape) { log(`✗ ${c.name}: no way through`); continue }
+    const ia = net.nodes.length, ib = ia + 1
+    net.nodes.push(shape[0], shape[shape.length - 1])
+    net.edges.push({ a: ia, b: ib, shape, canal: true })
+    const linked = []
+    for (const idx of [ia, ib]) {
+      const p = net.nodes[idx]
+      const cands = net.nodes.map((q, i) => ({ i, km: haversineKm(p, q) })).filter(q => q.i < ia).sort((x, y) => x.km - y.km).slice(0, 10)
+      let n = 0
+      for (const cd of cands) {
+        if (n >= 2) break
+        const s = await waterRoute(p, net.nodes[cd.i], { zooms: [8, 10, 12] })
+        if (s && polylineKm(s) < cd.km * 3 + 30) { net.edges.push({ a: idx, b: cd.i, shape: s, canal: false }); n++ }
+      }
+      linked.push(n)
+    }
+    log(`✓ ${c.name}: ${polylineKm(shape).toFixed(0)} km in ${shape.length} points, linked to ${linked.join(' + ')} lanes`)
+  }
+  fs.writeFileSync(file, JSON.stringify(cache))
+}
+
 // ── 2. harbours ──────────────────────────────────────────────────────────────
 
 function readPorts() {
@@ -183,8 +217,16 @@ async function buildHarbour(port, net) {
   const open = async (cx, cy) => (await wt.clearAt(10, cx >> 2, cy >> 2)) >= 4 && (await wt.clearAt(8, cx >> 4, cy >> 4)) >= 3
   const rejected = []
   let dock = null, cells = null
-  for (let attempt = 0; attempt < 6 && !cells; attempt++) {
-    dock = await nearestWater(wt, Z, port.lon, port.lat, { minClear: 2, radius: 420, accept: (x, y) => !rejected.some(st => inStore(st, x, y)) })
+  // the dock: navigable water right at a quay (two or three cells off a shore that is solid land, not a breakwater)
+  const landShare = async (x, y) => {
+    let land = 0, n = 0
+    for (let dx = -10; dx <= 10; dx += 2) for (let dy = -10; dy <= 10; dy += 2) { n++; if ((await wt.clearAt(Z, x + dx, y + dy)) === 0) land++ }
+    return land / n
+  }
+  const fresh = (x, y) => !rejected.some(st => inStore(st, x, y))
+  for (let attempt = 0; attempt < 7 && !cells; attempt++) {
+    dock = await nearestWater(wt, Z, port.lon, port.lat, { minClear: 2, maxClear: 3, radius: 420, accept: async (x, y) => fresh(x, y) && (await landShare(x, y)) >= 0.22 })
+      ?? await nearestWater(wt, Z, port.lon, port.lat, { minClear: 2, radius: 420, accept: fresh })
     if (!dock) break
     const res = await gridSearch(wt, Z, dock, { isGoal: open, minClear: 1, maxCells: 9e6, coarse: { z: 10, mult: COARSE10 } })
     if (res.path) cells = res.path
@@ -286,6 +328,7 @@ const netCache = path.join(wt.cacheDir, 'network.json')
 let net
 if (process.argv.includes('--reuse-network') && fs.existsSync(netCache)) net = JSON.parse(fs.readFileSync(netCache, 'utf8'))
 else { net = await buildNetwork(); fs.writeFileSync(netCache, JSON.stringify(net)) }
+await addCanals(net)
 log(`network ready: ${net.nodes.length} nodes, ${net.edges.length} lanes (${((Date.now() - t0) / 1000).toFixed(0)} s)`)
 
 const ports = readPorts()

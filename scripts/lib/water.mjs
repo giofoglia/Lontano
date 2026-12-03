@@ -440,8 +440,11 @@ export async function checkLine(wt, coords, { zCoarse = 8, zFine = 10, minClear 
   return { ok: bad.length === 0, bad }
 }
 
-/** Nearest cell (spiral search, radius in cells) with clearance >= minClear, or null. */
-export async function nearestWater(wt, z, lon, lat, { minClear = 1, radius = 64, accept = null } = {}) {
+/**
+ * Nearest cell (ring search, radius in cells) whose clearance lies in [minClear, maxClear] and that
+ * `accept(x, y)` (sync or async) lets through, or null.
+ */
+export async function nearestWater(wt, z, lon, lat, { minClear = 1, maxClear = 99, radius = 64, accept = null } = {}) {
   const [fx, fy] = wt.cell(z, lon, lat)
   const cx = Math.floor(fx), cy = Math.floor(fy)
   const world = 2 ** z * N
@@ -452,12 +455,13 @@ export async function nearestWater(wt, z, lon, lat, { minClear = 1, radius = 64,
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
       const x = ((cx + dx) % world + world) % world, y = cy + dy
       if (y < 0 || y >= world) continue
+      const d = (x + 0.5 - fx) ** 2 + (y + 0.5 - fy) ** 2
+      if (d >= bd) continue
       let c = wt.clearSync(z, x, y)
       if (c === undefined) c = await wt.clearAt(z, x, y)
-      if (c < minClear) continue
-      if (accept && !accept(x, y)) continue
-      const d = (x + 0.5 - fx) ** 2 + (y + 0.5 - fy) ** 2
-      if (d < bd) { bd = d; best = [x, y] }
+      if (c < minClear || c > maxClear) continue
+      if (accept) { let ok = accept(x, y); if (ok instanceof Promise) ok = await ok; if (!ok) continue }
+      bd = d; best = [x, y]
     }
   }
   return best
@@ -473,15 +477,26 @@ export function makeRouter(wt, { debug = false } = {}) {
   const dbg = (...a) => { if (debug) console.log(...a) }
   /** Turns a cell path of zoom z into a checked lon/lat polyline (as few vertices as the water allows), or null. */
   async function shapeOf(z, cells, a, b) {
-    const pullChecks = z === 12 ? [{ z: 12, min: 3 }, { z: 10, min: 2 }] : z === 10 ? [{ z: 10, min: 2 }] : [{ z: 8, min: 2 }]
+    const pullChecks = z === 14 ? [{ z: 14, min: 3 }, { z: 12, min: 2 }] : z === 12 ? [{ z: 12, min: 3 }, { z: 10, min: 2 }] : z === 10 ? [{ z: 10, min: 2 }] : [{ z: 8, min: 2 }]
     const pulled = await pullString(wt, z, cells, pullChecks)
-    const check = z === 12 ? { zCoarse: 10, zFine: 12, minClear: 1, openClear: 3, stepKm: 0.03 } : { zCoarse: 8, zFine: 10, minClear: 1, openClear: 4, stepKm: 0.2 }
+    const check = z === 14 ? { zCoarse: 12, zFine: 14, minClear: 1, openClear: 3, stepKm: 0.008 }
+      : z === 12 ? { zCoarse: 10, zFine: 12, minClear: 1, openClear: 3, stepKm: 0.03 }
+      : { zCoarse: 8, zFine: 10, minClear: 1, openClear: 4, stepKm: 0.2 }
     for (const tol of [1.2, 0.6, 0.3, 0]) {
       const pts = tol ? simplifyWorld(pulled, tol / (2 ** z * N)) : pulled
       const coords = [...(a ? [a] : []), ...pts.map(([x, y]) => [round5(lonOf(x)), round5(latOf(y))]), ...(b ? [b] : [])]
       if ((await checkLine(wt, coords, check)).ok) return coords
     }
     return null
+  }
+
+  /** A route through locks and narrow cuts, searched on the finest raster (z14). Both ends must be on water. */
+  async function lockRoute(pa, pb, maxCells = 3e7) {
+    const ca = await nearestWater(wt, 14, pa[0], pa[1], { minClear: 2, radius: 12 })
+    const cb = await nearestWater(wt, 14, pb[0], pb[1], { minClear: 2, radius: 12 })
+    if (!ca || !cb) return null
+    const { path: cells } = await gridSearch(wt, 14, ca, { goal: cb, minClear: 1, maxCells, coarse: { z: 12, mult: COARSE10 } })
+    return cells ? shapeOf(14, cells, null, null) : null
   }
 
   /** A water route between two points (nodes of the network), searched on ever finer rasters. */
@@ -545,5 +560,5 @@ export function makeRouter(wt, { debug = false } = {}) {
     return (await checkLine(wt, out)).ok ? out : null
   }
 
-  return { shapeOf, waterRoute, repairLane }
+  return { shapeOf, waterRoute, repairLane, lockRoute }
 }
