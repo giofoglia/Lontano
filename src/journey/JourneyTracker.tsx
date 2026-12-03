@@ -176,7 +176,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const [chase, setChase] = useState(savedChase)
   const chaseRef = useRef(chase)
   const use3dRef = useRef(false)
-  const [use3d, setUse3d] = useState(false)
+  const [, setUse3d] = useState(false)
   /** the shown distance, eased between the once-a-second updates so the figure never stutters */
   const kmAnim = useRef({ from: targetKm, to: targetKm, t0: 0, dur: 0 })
   const frameRef = useRef({ resting: false, night: 0 })
@@ -500,8 +500,8 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       apply(shownKm.current, false)
       try { map.setSky(hazeSky(frameRef.current.night)) } catch { /* the plain background will do */ }
 
-      // the 3D couriers (three.js loads only now, and never for readers who asked for less motion)
-      if (!reducedMotion()) {
+      // the 3D couriers (three.js loads only now)
+      {
         try {
           const firstLabel = map.getStyle().layers.find(l => l.type === 'symbol')?.id
           map.addLayer(buildingExtrusion(), firstLabel)
@@ -699,6 +699,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     try { map.setSky(hazeSky(nightStep)) } catch { /* the plain background will do */ }
   }, [nightStep])
   const pickChase = (on: boolean) => {
+    if (viewRef.current !== 'follow') go('follow')
     setChase(on)
     chaseRef.current = on
     saveChase(on)
@@ -736,7 +737,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
 
             <CompassRose ref={compassRef} />
 
-            {has3d && use3d && view === 'follow' && (
+            {has3d && !failed && (
               <div className="lj-camtoggle" role="group" aria-label={t('journey.c3d.view')}>
                 <button type="button" aria-pressed={chase} title={t('journey.c3d.chaseTitle')} onClick={() => pickChase(true)}>{t('journey.c3d.chase')}</button>
                 <button type="button" aria-pressed={!chase} title={t('journey.c3d.aboveTitle')} onClick={() => pickChase(false)}>{t('journey.c3d.above')}</button>
