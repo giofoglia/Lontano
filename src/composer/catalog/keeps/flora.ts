@@ -116,8 +116,8 @@ const lavender: Paint = p => {
     leaflet(p, ...P(x - 50, 22), 17, 1.2, tilt - 24, [84, 14, 46], { veins: 2 }); leaflet(p, ...P(x - 50, 34), 15, 1.1, tilt + 22, [88, 12, 48], { veins: 2 })
     // whorls of little calyces up the spike
     for (let i = 0; i < 9; i++) {
-      const yy = top - 60 + i * 5.6 + (i > 6 ? 0 : 0), n = i > 6 ? 3 : 5, sp = 3.4 - i * 0.22
-      for (let k = 0; k < n; k++) { const f = n === 1 ? 0 : (k / (n - 1)) * 2 - 1, [bx, by] = P(x - 50 + f * sp * 0.4, yy); petal(p, bx, by, p.u(3.6, 4.6), 1.25, tilt + f * 46 + p.j(8), { col: [262, 28, 40 + p.j(6)], tip: [270, 34, 52], base: [250, 16, 36], veins: 4, k: 1.0, crease: 0, sh: 0.2, a: 0.96, wob: 0.14 }) }
+      const yy = top - 60 + i * 5.6, n = i > 6 ? 3 : 5, sp = 3.4 - i * 0.22
+      for (let k = 0; k < n; k++) { const f = (k / (n - 1)) * 2 - 1, [bx, by] = P(x - 50 + f * sp * 0.4, yy); petal(p, bx, by, p.u(3.6, 4.6), 1.25, tilt + f * 46 + p.j(8), { col: [262, 28, 40 + p.j(6)], tip: [270, 34, 52], base: [250, 16, 36], veins: 4, k: 1.0, crease: 0, sh: 0.2, a: 0.96, wob: 0.14 }) }
     }
   }
   // tied with a turn of linen thread

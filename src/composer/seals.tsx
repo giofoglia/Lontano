@@ -88,8 +88,9 @@ export const SEAL_EMBLEMS: SealEmblemDef[] = EMBLEMS.map(e => ({
  * SVG, so lettered emblems fall back to a system serif there.
  */
 export function sealEmblemSvg(emblemId: string, initial?: string): string {
-  const { emblem, letter } = parseSealEmblem(emblemId)
-  const inner = emblemMarkup(emblem, letter ?? initial).replace(/currentColor/g, '#fff')
+  const { emblem } = parseSealEmblem(emblemId)
+  // only a chosen letter pair makes a two-letter monogram; a name ("Al") gives just its first letter
+  const inner = emblemMarkup(emblem, sealLetter(emblemId, initial)).replace(/currentColor/g, '#fff')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="512" height="512" color="#fff">${inner}</svg>`
 }
 
@@ -219,13 +220,13 @@ const lv = (g: number) => `rgb(255,${g},0)`
 
 /** Wax seal artwork centred on 0,0 with a radius of about 50 units. Lit from the upper left. */
 export function WaxSealArt({ color, emblem, initial, uid, cheap }: WaxSealArtProps) {
-  const { emblem: emblemId, trim, letter } = parseSealEmblem(emblem)
+  const { emblem: emblemId, trim } = parseSealEmblem(emblem)
   const def = waxByColor(color)
   const finish: WaxFinish = def?.finish ?? 'plain'
   const metal = finish === 'metallic', pearl = finish === 'pearl'
   const hi = shade(color, metal ? 0.5 : 0.32), lo = shade(color, -0.42), mid = shade(color, -0.14)
   const B = bodyOf(hash(emblemId + color.toLowerCase()))
-  const art = artOf(emblemMarkup(emblemId, letter ?? initial))
+  const art = artOf(emblemMarkup(emblemId, sealLetter(emblem, initial)))
   const place = `translate(${B.mx.toFixed(2)} ${B.my.toFixed(2)}) rotate(${B.rot.toFixed(1)})`
   const emb = (c: string, dx = 0, dy = 0, o = 1) => <g transform={`translate(${-26 + dx} ${-26 + dy}) scale(1.3)`} style={{ color: c }} opacity={o}>{art}</g>
   const drop = B.drop && <circle cx={B.drop[0]} cy={B.drop[1]} r={B.drop[2]} />
