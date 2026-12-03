@@ -3,6 +3,7 @@
 import type { Place } from '../types'
 import { getLang } from '../lib/i18n'
 import { haversineKm } from './geo'
+import { SWISS_RAW } from './gazetteer'
 
 const RAW = `
 Rome|Roma|IT|12.4964|41.9028
@@ -553,7 +554,22 @@ export function searchCities(q: string, limit = 8): Place[] {
     if (a.startsWith(f) || b.startsWith(f)) pre.push(c)
     else if (a.includes(f) || b.includes(f)) sub.push(c)
   }
-  return [...pre, ...sub].slice(0, limit).map(cityToPlace)
+  const xpre: City[] = [], xsub: City[] = []
+  if (pre.length + sub.length < limit) {
+    for (const c of extras()) {
+      if (c.key.startsWith(f)) xpre.push(c)
+      else if (f.length >= 3 && c.key.includes(f)) xsub.push(c)
+      if (xpre.length >= limit) break
+    }
+  }
+  return [...pre, ...xpre, ...sub, ...xsub].slice(0, limit).map(cityToPlace)
+}
+
+// Smaller places (all of canton Ticino, then Swiss towns and villages), parsed on first search only.
+let EXTRA: City[] | null = null
+function extras(): City[] {
+  if (!EXTRA) EXTRA = SWISS_RAW.trim().split('\n').map(line => { const [n, lon, lat] = line.split('|'); return { en: n, it: n, cc: 'CH', lon: +lon, lat: +lat, key: fold(n) } })
+  return EXTRA
 }
 
 // Coarse grid index for nearest-city lookups (called every second by the tracker).

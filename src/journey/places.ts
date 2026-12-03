@@ -8,13 +8,13 @@ export interface PlaceHit { place: Place; detail: string }
 const detailOf = (p: Place) => p.country ?? ''
 const cache = new Map<string, PlaceHit[]>()
 
-/** Remote lookup. Sends nothing but the typed query. */
+/** Remote lookup. Sends nothing but the typed query, with a mild bias toward Ticino, where most of our friends live. */
 export async function searchPhoton(q: string, signal?: AbortSignal): Promise<PlaceHit[]> {
   const key = q.trim().toLowerCase()
   if (key.length < 2) return []
   const hit = cache.get(key)
   if (hit) return hit
-  const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q.trim())}&limit=6&layer=city`, { signal })
+  const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q.trim())}&limit=8&layer=city&lat=46.0&lon=8.95&zoom=7&location_bias_scale=0.3`, { signal })
   if (!res.ok) throw new Error('photon ' + res.status)
   const data = await res.json()
   const out: PlaceHit[] = []
