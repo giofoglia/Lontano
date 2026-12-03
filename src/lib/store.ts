@@ -1,71 +1,184 @@
-// Local prototype store: everything lives in this browser (IndexedDB). No backend yet.
+// Lontano store, backed by Supabase: accounts, one mailbox per member, letters sealed until arrival.
 import { useSyncExternalStore } from 'react'
-import { get, set, del } from 'idb-keyval'
-import type { Letter, User } from '../types'
+import { supabase } from './supabase'
+import { now, setSkew } from './clock'
+import type { Journey, Letter, LetterDesign, Place, TransportId, User } from '../types'
+
+/** A letter as this device knows it. Until the contents are fetched, design is only the envelope. */
+export type StoredLetter = Letter & { hasContent: boolean }
+export interface Invite { token: string; email: string; createdAt: number; usedAt: number | null }
 
 export interface State {
-  users: User[]
-  /** whose mailbox we are looking at */
+  status: 'loading' | 'out' | 'in'
+  /** null while unknown; false when nobody has set up the post office yet */
+  claimed: boolean | null
   meId: string | null
-  /** the person who set up this device (so "view as" can be undone) */
-  ownerId: string | null
-  letters: Letter[]
+  isAdmin: boolean
+  users: User[]
+  letters: StoredLetter[]
+  invites: Invite[]
 }
 
-const KEY = 'lontano.state.v1'
-let state: State = { users: [], meId: null, ownerId: null, letters: [] }
+let state: State = { status: 'loading', claimed: null, meId: null, isAdmin: false, users: [], letters: [], invites: [] }
 const subs = new Set<() => void>()
-
-export const FRIENDS: User[] = [
-  { id: 'f-amelie', name: 'Amélie Laurent', place: { name: 'Lyon', country: 'France', lon: 4.8357, lat: 45.764 } },
-  { id: 'f-tomas', name: 'Tomás Ferreira', place: { name: 'Lisbon', country: 'Portugal', lon: -9.1393, lat: 38.7223 } },
-  { id: 'f-ingrid', name: 'Ingrid Solberg', place: { name: 'Bergen', country: 'Norway', lon: 5.3221, lat: 60.3913 } },
-  { id: 'f-kenji', name: 'Kenji Mori', place: { name: 'Kyoto', country: 'Japan', lon: 135.7681, lat: 35.0116 } },
-  { id: 'f-lucia', name: 'Lucía Ortega', place: { name: 'Buenos Aires', country: 'Argentina', lon: -58.3816, lat: -34.6037 } },
-  { id: 'f-sam', name: 'Sam Whitaker', place: { name: 'Boston', country: 'United States', lon: -71.0589, lat: 42.3601 } },
-]
-
-function commit(next: State) {
-  state = next
-  subs.forEach(f => f())
-  set(KEY, next).catch(e => console.error('save failed', e))
-}
-
-export async function loadStore() {
-  try {
-    const s = await get<State>(KEY)
-    if (s) state = s
-  } catch (e) { console.error('load failed', e) }
-  subs.forEach(f => f())
-}
+function commit(patch: Partial<State>) { state = { ...state, ...patch }; subs.forEach(f => f()) }
 
 export const getState = () => state
 export function useStore() {
   return useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => state)
 }
 
-export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
+/* ---------- joining and signing in ---------- */
+async function join(body: Record<string, unknown>): Promise<any> {
+  const { data, error } = await supabase.functions.invoke('join', { body })
+  if (error) {
+    let code = 'server_error'
+    try { code = (await (error as any).context.json()).error ?? code } catch { /* network */ }
+    throw new Error(code)
+  }
+  return data
+}
 
-export function createOwner(u: Omit<User, 'id'>) {
-  const me: User = { ...u, id: 'u-' + uid() }
-  commit({ ...state, users: [me, ...FRIENDS], meId: me.id, ownerId: me.id })
-  return me
+export async function signIn(email: string, password: string) {
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
+  if (error) throw new Error('bad_login')
 }
-export function updateUser(u: User) { commit({ ...state, users: state.users.map(x => x.id === u.id ? u : x) }) }
-export function addFriend(u: Omit<User, 'id'>) {
-  const f: User = { ...u, id: 'f-' + uid() }
-  commit({ ...state, users: [...state.users, f] })
-  return f
+export async function signOut() { await supabase.auth.signOut() }
+
+/** The very first member sets up the post office and becomes its postmaster. */
+export async function bootstrap(email: string, password: string, name: string, place: Place) {
+  await join({ action: 'bootstrap', email, password, name, place })
+  await signIn(email, password)
 }
-export function viewAs(id: string) { commit({ ...state, meId: id }) }
-export function addLetter(l: Letter) { commit({ ...state, letters: [l, ...state.letters] }) }
-export function markOpened(id: string, at: number) {
-  commit({ ...state, letters: state.letters.map(l => l.id === id ? { ...l, openedAt: at } : l) })
+export const checkInvite = (token: string): Promise<{ email: string; returning: boolean }> => join({ action: 'check', token })
+export async function acceptInvite(token: string, password: string, name?: string, place?: Place) {
+  const r = await join({ action: 'accept', token, password, name, place })
+  await signIn(r.email, password)
 }
-export async function resetAll() {
-  await del(KEY)
-  localStorage.clear()
-  location.hash = ''
-  location.reload()
+
+/* ---------- loading ---------- */
+const toUser = (r: any): User => ({ id: r.id, name: r.name, place: r.place })
+const toLetter = (r: any): StoredLetter => ({
+  id: r.id, fromId: r.from_id, toId: r.to_id, transport: r.transport, journey: r.journey, design: r.cover,
+  sentAt: Date.parse(r.sent_at), arrivesAt: Date.parse(r.arrives_at), openedAt: r.opened_at ? Date.parse(r.opened_at) : undefined,
+  hasContent: false,
+})
+
+let refreshing: Promise<void> | null = null
+/** Cheap poll: member list, plus letter ids and opened marks; full rows only for letters not seen before. */
+export function refresh(): Promise<void> {
+  if (state.status !== 'in') return Promise.resolve()
+  refreshing ??= (async () => {
+    try {
+      const [{ data: profiles }, { data: heads }] = await Promise.all([
+        supabase.from('profiles').select('id, name, place, is_admin'),
+        supabase.from('letters').select('id, opened_at'),
+      ])
+      if (!profiles || !heads) return
+      const known = new Map(state.letters.map(l => [l.id, l]))
+      const missing = heads.filter(h => !known.has(h.id)).map(h => h.id)
+      let fresh: StoredLetter[] = []
+      if (missing.length) {
+        const { data } = await supabase.from('letters').select('*').in('id', missing)
+        fresh = (data ?? []).map(toLetter)
+      }
+      const opened = new Map(heads.map(h => [h.id, h.opened_at ? Date.parse(h.opened_at) : undefined]))
+      const letters = [...fresh, ...state.letters.filter(l => opened.has(l.id))]
+        .map(l => (l.openedAt === opened.get(l.id) ? l : { ...l, openedAt: opened.get(l.id) }))
+      const me = profiles.find(p => p.id === state.meId)
+      commit({ users: profiles.map(toUser), letters, isAdmin: !!me?.is_admin })
+      scheduleArrival()
+    } finally { refreshing = null }
+  })()
+  return refreshing
 }
-export const userById = (id: string) => state.users.find(u => u.id === id)
+
+/** Fetch what is inside the envelope. Returns false while the server still keeps it sealed. */
+const pending = new Map<string, Promise<boolean>>()
+export function ensureContent(id: string): Promise<boolean> {
+  const l = state.letters.find(x => x.id === id)
+  if (!l) return Promise.resolve(false)
+  if (l.hasContent) return Promise.resolve(true)
+  let p = pending.get(id)
+  if (!p) {
+    p = (async () => {
+      const { data } = await supabase.from('letter_contents').select('design').eq('letter_id', id).maybeSingle()
+      if (!data) return false
+      commit({ letters: state.letters.map(x => x.id === id ? { ...x, design: data.design as LetterDesign, hasContent: true } : x) })
+      return true
+    })().finally(() => pending.delete(id))
+    pending.set(id, p)
+  }
+  return p
+}
+
+let arrivalTimer: ReturnType<typeof setTimeout> | undefined
+function scheduleArrival() {
+  clearTimeout(arrivalTimer)
+  const t = now()
+  const next = state.letters.filter(l => l.arrivesAt > t).reduce((m, l) => Math.min(m, l.arrivesAt), Infinity)
+  if (next < Infinity) arrivalTimer = setTimeout(() => commit({}), Math.min(next - t + 500, 2 ** 31 - 1))
+}
+
+async function enter(userId: string) {
+  if (state.meId === userId && state.status === 'in') return
+  const { data: me } = await supabase.from('profiles').select('id').eq('id', userId).maybeSingle()
+  if (!me) { await supabase.auth.signOut(); return }   // an account without a mailbox is not a member
+  commit({ status: 'in', meId: userId, letters: [], users: [], invites: [] })
+  await refresh()
+}
+
+export function initStore() {
+  supabase.auth.onAuthStateChange((_e, session) => {
+    // defer: Supabase forbids awaiting its own calls inside this callback
+    setTimeout(() => {
+      if (session?.user) enter(session.user.id)
+      else {
+        commit({ status: 'out', meId: null, isAdmin: false, users: [], letters: [], invites: [] })
+        join({ action: 'status' }).then(r => commit({ claimed: !!r.claimed })).catch(() => commit({ claimed: true }))
+      }
+    }, 0)
+  })
+  setInterval(() => { if (!document.hidden) refresh() }, 60000)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
+  window.addEventListener('focus', () => refresh())
+}
+
+/* ---------- actions ---------- */
+export async function sendLetter(toId: string, transport: TransportId, journey: Journey, design: LetterDesign): Promise<StoredLetter> {
+  const { data: id, error } = await supabase.rpc('send_letter', { p_to: toId, p_transport: transport, p_journey: journey, p_design: design })
+  if (error) throw error
+  const { data: row, error: e2 } = await supabase.from('letters').select('*').eq('id', id).single()
+  if (e2) throw e2
+  setSkew(Date.parse(row.sent_at) - Date.now())
+  const letter: StoredLetter = { ...toLetter(row), design, hasContent: true }
+  commit({ letters: [letter, ...state.letters.filter(l => l.id !== letter.id)] })
+  scheduleArrival()
+  return letter
+}
+
+export async function markOpened(id: string) {
+  const { data, error } = await supabase.rpc('open_letter', { p_id: id })
+  if (error) throw error
+  const at = data ? Date.parse(data as string) : now()
+  commit({ letters: state.letters.map(l => l.id === id ? { ...l, openedAt: at } : l) })
+}
+
+export async function updateProfile(name: string, place: Place) {
+  if (!state.meId) return
+  const { error } = await supabase.from('profiles').update({ name, place }).eq('id', state.meId)
+  if (error) throw error
+  commit({ users: state.users.map(u => u.id === state.meId ? { ...u, name, place } : u) })
+}
+
+export async function loadInvites() {
+  const { data } = await supabase.from('invites').select('token, email, created_at, used_at').order('created_at', { ascending: false })
+  commit({ invites: (data ?? []).map(r => ({ token: r.token, email: r.email, createdAt: Date.parse(r.created_at), usedAt: r.used_at ? Date.parse(r.used_at) : null })) })
+}
+export async function createInvite(email: string): Promise<string> {
+  const { data, error } = await supabase.rpc('create_invite', { p_email: email })
+  if (error) throw error
+  await loadInvites()
+  return data as string
+}
+export const inviteLink = (token: string) => `${location.origin}${location.pathname}?invite=${token}`

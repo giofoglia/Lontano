@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Letter, LetterDesign, Place, TransportId, User } from '../types'
+import type { LetterDesign, Place, TransportId, User } from '../types'
 import { useT, useLang, setLang } from '../lib/i18n'
-import { useNow, now, advance, resetClock, getOffset } from '../lib/clock'
-import { useStore, createOwner, addFriend, addLetter, markOpened, viewAs, updateUser, resetAll, uid } from '../lib/store'
+import { useNow } from '../lib/clock'
+import { useStore, signIn, signOut, bootstrap, checkInvite, acceptInvite, sendLetter, markOpened, ensureContent, updateProfile, createInvite, loadInvites, inviteLink } from '../lib/store'
+import type { StoredLetter } from '../lib/store'
 import { go } from '../lib/router'
 import { fmtDate, fmtDuration, fmtKm } from '../lib/format'
 import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, TRANSPORTS } from '../journey'
-import { LetterComposer, LetterView, Envelope, clearDraft } from '../composer'
-import { seedLetters } from './seed'
+import { LetterComposer, LetterView, Envelope } from '../composer'
 
 const useUsers = () => {
   const s = useStore()
@@ -15,11 +15,42 @@ const useUsers = () => {
   return { ...s, byId, me: s.meId ? byId.get(s.meId) ?? null : null }
 }
 
-/* ---------- Onboarding ---------- */
-export function Onboarding() {
-  const t = useT(); const lang = useLang()
+/* ---------- Signing in, setting up, joining ---------- */
+const inviteToken = () => new URLSearchParams(location.search).get('invite')
+const dropInviteParam = () => history.replaceState(null, '', location.pathname + location.hash)
+
+export function AuthScreen() {
+  const t = useT(); const lang = useLang(); const { claimed } = useStore()
+  const [token, setToken] = useState(inviteToken)
+  const [invite, setInvite] = useState<{ email: string; returning: boolean } | null>(null)
+  const [inviteBad, setInviteBad] = useState(false)
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState('')
   const [name, setName] = useState(''); const [place, setPlace] = useState<Place | null>(null)
-  const ok = name.trim().length > 0 && place
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!token) return
+    checkInvite(token).then(setInvite).catch(() => setInviteBad(true))
+  }, [token])
+
+  const mode: 'wait' | 'join' | 'setup' | 'login' =
+    token && !inviteBad ? (invite ? 'join' : 'wait') : claimed === null ? 'wait' : claimed ? 'login' : 'setup'
+  const needsProfile = mode === 'setup' || (mode === 'join' && !invite!.returning)
+  const ok = password.length >= (mode === 'login' ? 1 : 8) && (mode === 'join' || /\S+@\S+\.\S+/.test(email)) && (!needsProfile || (name.trim() && place))
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!ok || busy) return
+    setBusy(true); setErr('')
+    try {
+      if (mode === 'login') await signIn(email, password)
+      else if (mode === 'setup') await bootstrap(email, password, name.trim(), place!)
+      else if (mode === 'join') { await acceptInvite(token!, password, name.trim() || undefined, place ?? undefined); dropInviteParam() }
+      go('')
+    } catch (x) {
+      const code = (x as Error).message
+      setErr(t(code === 'bad_login' ? 'app.auth.badLogin' : code === 'already_claimed' ? 'app.auth.alreadyClaimed' : code === 'invalid_invite' ? 'app.auth.badInvite' : 'app.auth.failed'))
+      setBusy(false)
+    }
+  }
   return (
     <main className="onb">
       <div className="sheet onb-sheet">
@@ -27,16 +58,29 @@ export function Onboarding() {
         <h1 className="brand">Lontano</h1>
         <p className="tagline">{t('app.tagline')}</p>
         <hr className="rule" />
-        <h2>{t('app.onb.title')}</h2>
-        <p>{t('app.onb.lead')}</p>
-        <form onSubmit={e => { e.preventDefault(); if (!ok) return; const me = createOwner({ name: name.trim(), place: place! }); seedLetters(me); go('') }}>
-          <label className="field"><span>{t('app.onb.name')}</span>
-            <input value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} /></label>
-          <div className="field"><span>{t('app.onb.city')}</span>
-            <PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
-          <button className="btn primary" disabled={!ok}>{t('app.onb.go')}</button>
-        </form>
-        <p className="fine">{t('app.onb.note')}</p>
+        {mode === 'wait' ? <p className="fine" aria-live="polite">{t('app.auth.wait')}</p> : <>
+          <h2>{t(mode === 'login' ? 'app.auth.loginTitle' : mode === 'setup' ? 'app.auth.setupTitle' : invite!.returning ? 'app.auth.resetTitle' : 'app.onb.title')}</h2>
+          {inviteBad && <p className="error" role="alert">{t('app.auth.badInvite')}</p>}
+          <p>{t(mode === 'login' ? 'app.auth.loginLead' : mode === 'setup' ? 'app.auth.setupLead' : invite!.returning ? 'app.auth.resetLead' : 'app.onb.lead')}</p>
+          <form onSubmit={submit}>
+            {mode === 'join'
+              ? <label className="field"><span>{t('app.auth.email')}</span><input value={invite!.email} readOnly autoComplete="username" /></label>
+              : <label className="field"><span>{t('app.auth.email')}</span>
+                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" inputMode="email" /></label>}
+            {needsProfile && <>
+              <label className="field"><span>{t('app.onb.name')}</span>
+                <input value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} /></label>
+              <div className="field"><span>{t('app.onb.city')}</span>
+                <PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
+            </>}
+            <label className="field"><span>{t(mode === 'login' ? 'app.auth.password' : 'app.auth.newPassword')}</span>
+              <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? undefined : 8} /></label>
+            {err && <p className="error" role="alert">{err}</p>}
+            <button className="btn primary" disabled={!ok || busy}>{t(busy ? 'app.auth.busy' : mode === 'login' ? 'app.auth.loginGo' : 'app.onb.go')}</button>
+          </form>
+          {mode === 'login' && <p className="fine">{t('app.auth.loginNote')}</p>}
+          {inviteBad && <button className="btn small" onClick={() => { dropInviteParam(); setToken(null) }}>{t('app.auth.toLogin')}</button>}
+        </>}
         <div className="langs">
           <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
           <button className={lang === 'it' ? 'on' : ''} onClick={() => setLang('it')}>Italiano</button>
@@ -84,7 +128,7 @@ export function Mailbox() {
   )
 }
 
-function LetterCard({ letter: l, meId, from, to, n }: { letter: Letter; meId: string; from?: User; to?: User; n: number }) {
+function LetterCard({ letter: l, meId, from, to, n }: { letter: StoredLetter; meId: string; from?: User; to?: User; n: number }) {
   const t = useT()
   if (!from || !to) return null
   const mine = l.fromId === meId; const arrived = l.arrivesAt <= n
@@ -112,12 +156,14 @@ export function LetterScreen({ id }: { id: string }) {
   const t = useT(); const { letters, me, byId } = useUsers(); const n = useNow(5000)
   const l = letters.find(x => x.id === id)
   const [showJourney, setShowJourney] = useState(false)
+  const wantContent = !!l && !!me && !l.hasContent && (l.fromId === me.id || l.arrivesAt <= n)
+  useEffect(() => { if (wantContent) ensureContent(id) }, [wantContent, id, n])
   if (!me) return null
   const from = l && byId.get(l.fromId), to = l && byId.get(l.toId)
   if (!l || !from || !to || (l.fromId !== me.id && l.toId !== me.id))
     return <main className="page"><p>{t('app.letter.missing')}</p><a className="btn" href="#/">{t('app.letter.back')}</a></main>
   const mine = l.fromId === me.id; const arrived = l.arrivesAt <= n
-  const canRead = mine || !!l.openedAt
+  const canRead = (mine || !!l.openedAt) && l.hasContent
   const tracker = <div className="tracker-wrap"><JourneyTracker letter={l} from={from} to={to} /></div>
   return (
     <main className="page wide">
@@ -130,12 +176,13 @@ export function LetterScreen({ id }: { id: string }) {
         <div className="notice"><div className="notice-env"><Envelope design={l.design} from={from} to={to} sealed size="sm" /></div>
           <div><strong>{t('app.letter.travelling')}</strong><br />{mine ? t('app.box.arrivesIn', { d: fmtDuration(l.arrivesAt - n) }) : t('app.letter.sealedNote')}</div></div>
         {tracker}
-        {mine && <details className="copy"><summary>{t('app.letter.yourCopy')}</summary><LetterView design={l.design} /></details>}
+        {mine && l.hasContent && <details className="copy"><summary>{t('app.letter.yourCopy')}</summary><LetterView design={l.design} /></details>}
       </>}
-      {arrived && !mine && !l.openedAt && (
+      {arrived && !mine && !l.openedAt && !l.hasContent && <p className="notice slim" aria-live="polite">{t('app.letter.arriving')}</p>}
+      {arrived && !mine && !l.openedAt && l.hasContent && (
         <div className="arrival">
           <p className="arrival-lead">{t('app.letter.breakSeal')}</p>
-          <Envelope design={l.design} from={from} to={to} side="back" sealed size="lg" onOpen={() => markOpened(l.id, now())}
+          <Envelope design={l.design} from={from} to={to} side="back" sealed size="lg" onOpen={() => { markOpened(l.id).catch(console.error) }}
             postmark={{ place: from.place.name, date: l.sentAt }} />
         </div>)}
       {arrived && canRead && <>
@@ -158,7 +205,7 @@ export function Write({ toId }: { toId?: string }) {
   const [step, setStep] = useState<'compose' | 'carrier' | 'sent'>('compose')
   const [transport, setTransport] = useState<TransportId | null>(null)
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(false)
-  const [sent, setSent] = useState<Letter | null>(null)
+  const [sent, setSent] = useState<StoredLetter | null>(null)
   if (!me) return null
 
   if (!to || to.id === me.id) return (
@@ -188,9 +235,8 @@ export function Write({ toId }: { toId?: string }) {
     setBusy(true); setErr(false)
     try {
       const journey = await planJourney(me.place, to.place, transport)
-      const sentAt = now()
-      const letter: Letter = { id: uid(), fromId: me.id, toId: to.id, design, transport, journey, sentAt, arrivesAt: sentAt + journey.totalMs }
-      addLetter(letter); clearDraft(me.id, to.id); setSent(letter); setStep('sent'); window.scrollTo(0, 0)
+      const letter = await sendLetter(to.id, transport, journey, design)
+      setSent(letter); setStep('sent'); window.scrollTo(0, 0)
     } catch (e) { console.error(e); setErr(true) } finally { setBusy(false) }
   }
   return (
@@ -208,38 +254,60 @@ export function Write({ toId }: { toId?: string }) {
 
 /* ---------- Address book ---------- */
 export function Friends() {
-  const t = useT(); const { users, me, ownerId } = useUsers()
-  const [name, setName] = useState(''); const [place, setPlace] = useState<Place | null>(null)
+  const t = useT(); const { users, me, isAdmin, invites } = useUsers()
+  const [email, setEmail] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(false)
+  const [copied, setCopied] = useState('')
+  useEffect(() => { if (isAdmin) loadInvites() }, [isAdmin])
   if (!me) return null
+  const copy = async (token: string) => {
+    try { await navigator.clipboard.writeText(inviteLink(token)); setCopied(token); setTimeout(() => setCopied(''), 2000) } catch { /* the link is selectable */ }
+  }
+  const open = invites.filter(i => !i.usedAt)
   return (
     <main className="page">
       <header className="page-head"><h1>{t('app.friends.title')}</h1></header>
-      <p>{t('app.friends.lead')}</p>
       <ul className="people">{users.map(u => (
         <li key={u.id} className="person">
           <span className="initial" aria-hidden="true">{u.name[0]}</span>
-          <span className="grow"><strong>{u.name}</strong>{u.id === ownerId && <em> ({t('app.friends.you')})</em>}{u.id === me.id && u.id !== ownerId && <em> ({t('app.friends.viewing')})</em>}<br />
+          <span className="grow"><strong>{u.name}</strong>{u.id === me.id && <em> ({t('app.friends.you')})</em>}<br />
             <span className="sub">{u.place.name}{u.place.country ? ', ' + u.place.country : ''}</span></span>
           {u.id !== me.id && <span className="person-actions">
-            <button className="btn small" onClick={() => go('write/' + u.id)}>{t('app.friends.writeTo')}</button>
-            <button className="btn small" onClick={() => { viewAs(u.id); go('') }}>{u.id === ownerId ? t('app.friends.backToMe') : t('app.friends.viewAs')}</button>
-          </span>}
+            <button className="btn small" onClick={() => go('write/' + u.id)}>{t('app.friends.writeTo')}</button></span>}
         </li>))}</ul>
-      <form className="sheet add" onSubmit={e => { e.preventDefault(); if (!name.trim() || !place) return; addFriend({ name: name.trim(), place }); setName(''); setPlace(null) }}>
-        <h2>{t('app.friends.add')}</h2>
-        <label className="field"><span>{t('app.onb.name')}</span><input value={name} onChange={e => setName(e.target.value)} maxLength={60} /></label>
-        <div className="field"><span>{t('app.onb.city')}</span><PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
-        <button className="btn primary" disabled={!name.trim() || !place}>{t('app.friends.addBtn')}</button>
-      </form>
+      {users.length < 2 && <p className="fine">{t('app.friends.alone')}</p>}
+      {isAdmin ? (
+        <section className="sheet add">
+          <h2>{t('app.friends.invite')}</h2>
+          <p>{t('app.friends.inviteLead')}</p>
+          <form onSubmit={async e => {
+            e.preventDefault(); if (busy) return; setBusy(true); setErr(false)
+            try { await createInvite(email); setEmail('') } catch { setErr(true) } finally { setBusy(false) }
+          }}>
+            <label className="field"><span>{t('app.friends.inviteEmail')}</span>
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)} inputMode="email" autoComplete="off" /></label>
+            {err && <p className="error" role="alert">{t('app.auth.failed')}</p>}
+            <button className="btn primary" disabled={busy || !/\S+@\S+\.\S+/.test(email)}>{t('app.friends.inviteBtn')}</button>
+          </form>
+          {open.length > 0 && <>
+            <h3 className="invites-h">{t('app.friends.pending')}</h3>
+            <ul className="invites">{open.map(i => (
+              <li key={i.token}>
+                <strong>{i.email}</strong> <span className="sub">{fmtDate(i.createdAt)}</span>
+                <input readOnly value={inviteLink(i.token)} onFocus={e => e.target.select()} aria-label={t('app.friends.link')} />
+                <button className="btn small" onClick={() => copy(i.token)}>{t(copied === i.token ? 'app.friends.copied' : 'app.friends.copy')}</button>
+              </li>))}</ul>
+          </>}
+        </section>
+      ) : <p className="fine">{t('app.friends.askPostmaster')}</p>}
     </main>)
 }
 
 /* ---------- Post office (settings) ---------- */
 export function Office() {
-  const t = useT(); const lang = useLang(); const { me } = useUsers(); const n = useNow(1000)
+  const t = useT(); const lang = useLang(); const { me } = useUsers()
   const [name, setName] = useState(me?.name ?? ''); const [place, setPlace] = useState<Place | null>(me?.place ?? null)
+  const [saved, setSaved] = useState(false)
   if (!me) return null
-  const H = 3600000
   return (
     <main className="page">
       <header className="page-head"><h1>{t('app.office.title')}</h1></header>
@@ -249,22 +317,13 @@ export function Office() {
           <button className={lang === 'it' ? 'on' : ''} onClick={() => setLang('it')}>Italiano</button>
         </div></section>
       <section className="sheet"><h2>{t('app.office.profile')}</h2>
-        <form onSubmit={e => { e.preventDefault(); if (name.trim() && place) updateUser({ ...me, name: name.trim(), place }) }}>
+        <p className="fine">{t('app.office.moveNote')}</p>
+        <form onSubmit={async e => { e.preventDefault(); if (name.trim() && place) { await updateProfile(name.trim(), place); setSaved(true); setTimeout(() => setSaved(false), 2000) } }}>
           <label className="field"><span>{t('app.onb.name')}</span><input value={name} onChange={e => setName(e.target.value)} maxLength={60} /></label>
           <div className="field"><span>{t('app.onb.city')}</span><PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
-          <button className="btn" disabled={!name.trim() || !place}>{t('app.office.save')}</button>
+          <button className="btn" disabled={!name.trim() || !place}>{t(saved ? 'app.office.saved' : 'app.office.save')}</button>
         </form></section>
-      <section className="sheet"><h2>{t('app.office.time')}</h2>
-        <p>{t('app.office.timeLead')}</p>
-        <p className="clock">{t('app.office.clock', { d: fmtDate(n, true) })} {getOffset() > 0 && <span className="sub">{t('app.office.ahead', { d: fmtDuration(getOffset()) })}</span>}</p>
-        <div className="row-actions">
-          <button className="btn small" onClick={() => advance(H)}>{t('app.office.h1')}</button>
-          <button className="btn small" onClick={() => advance(6 * H)}>{t('app.office.h6')}</button>
-          <button className="btn small" onClick={() => advance(24 * H)}>{t('app.office.d1')}</button>
-          <button className="btn small" onClick={() => advance(168 * H)}>{t('app.office.w1')}</button>
-          <button className="btn small" onClick={resetClock} disabled={getOffset() === 0}>{t('app.office.resetClock')}</button>
-        </div></section>
       <section className="sheet"><p className="fine">{t('app.office.install')}</p>
-        <button className="btn danger" onClick={() => { if (confirm(t('app.office.resetConfirm'))) resetAll() }}>{t('app.office.reset')}</button></section>
+        <button className="btn" onClick={() => { signOut(); go('') }}>{t('app.office.signOut')}</button></section>
     </main>)
 }

@@ -1,23 +1,16 @@
-// Virtual clock. Real time plus an offset, so the prototype can fast-forward journeys.
-// Always use now() instead of Date.now() for anything related to letters.
+// The post office clock. Always use now() instead of Date.now() for anything related to letters,
+// so the whole app agrees on one clock (corrected towards the server's time when known).
 import { useEffect, useState } from 'react'
 
-const KEY = 'lontano.clockOffset'
-let offset = Number(localStorage.getItem(KEY) || 0)
+let skew = 0
 const subs = new Set<() => void>()
 
-export const now = () => Date.now() + offset
-export const getOffset = () => offset
-export function advance(ms: number) { setOffset(offset + ms) }
-export function resetClock() { setOffset(0) }
-function setOffset(v: number) {
-  offset = v
-  localStorage.setItem(KEY, String(v))
-  subs.forEach(f => f())
-}
+export const now = () => Date.now() + skew
+/** Align with the server clock (ms to add to the device clock). */
+export function setSkew(ms: number) { if (Math.abs(ms - skew) > 1500) { skew = ms; subs.forEach(f => f()) } }
 export function subscribeClock(f: () => void) { subs.add(f); return () => { subs.delete(f) } }
 
-/** Re-renders every intervalMs (and when the clock is fast-forwarded). Returns virtual now. */
+/** Re-renders every intervalMs. Returns the current time. */
 export function useNow(intervalMs = 1000) {
   const [t, setT] = useState(now())
   useEffect(() => {
