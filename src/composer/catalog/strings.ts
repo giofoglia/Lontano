@@ -58,6 +58,9 @@ const table: Record<string, Record<string, Pair>> = {
     eye: ['Eye', 'Occhio'], knot: ['Love knot', "Nodo d'amore"], lantern: ['Lantern', 'Lanterna'], letter: ['Letter', 'Lettera'], bell: ['Bell', 'Campana'], dove: ['Dove', 'Colomba'],
     beaded: ['Beaded border', 'Cornice di perline'], rope: ['Rope border', 'Cornice a corda'], laurel: ['Laurel ring', "Corona d'alloro"],
     quatrefoil: ['Quatrefoil', 'Quadrilobo'], rosette: ['Rosette', 'Rosone'],
+    'letter.title': ['Letter on the seal', 'Lettera sul sigillo'], 'letter.first': ['First letter', 'Prima lettera'], 'letter.second': ['Second letter', 'Seconda lettera'],
+    'letter.mirror': ['Mirrored', 'A specchio'], 'letter.pick': ['Letter {l}', 'Lettera {l}'],
+    'letter.hint': ['It starts as your initial. Any letter from A to Z can be cut into the seal.', 'Parte dalla tua iniziale. Sul sigillo si può incidere qualsiasi lettera dalla A alla Z.'],
     'trim.title': ['Under the seal', 'Sotto il sigillo'], 'trim.none': ['Nothing', 'Niente'], 'trim.ribbon': ['Silk ribbon', 'Nastro di seta'], 'trim.twine': ['Twine', 'Spago'],
   },
   'composer.wax.': {

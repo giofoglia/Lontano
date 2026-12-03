@@ -2,7 +2,7 @@
 // a height map. The artwork comes from sealEmblemSvg() in ../seals. Lettered emblems are drawn with
 // canvas text instead of through the <img> rasteriser, because an SVG loaded as an image cannot see
 // the page's web fonts.
-import { sealEmblemSvg } from '../seals'
+import { sealEmblemSvg, sealLetter } from '../seals'
 
 const BOX = 40
 
@@ -52,7 +52,9 @@ function plainInitial(ctx: CanvasRenderingContext2D, initial: string) {
 
 /**
  * The emblem as a `size` x `size` canvas: solid white artwork on a transparent ground, upright and
- * not mirrored, filling the same 40 x 40 design box as the 2D seals.
+ * not mirrored, filling the same 40 x 40 design box as the 2D seals. `emblemId` is the stored emblem
+ * value: a letter chosen there ("initial-roman:M") is the one that is cut; `initial` (the sender's
+ * name) is only the fallback.
  */
 export async function rasteriseEmblem(emblemId: string, initial: string, size: number): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas')
@@ -104,7 +106,7 @@ export async function rasteriseEmblem(emblemId: string, initial: string, size: n
     c.width = c.height = size
     const cx = c.getContext('2d')!
     cx.scale(size / BOX, size / BOX)
-    plainInitial(cx, initial)
+    plainInitial(cx, sealLetter(emblemId, initial) || initial)
     return c
   }
 }

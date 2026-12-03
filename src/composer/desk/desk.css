@@ -1,0 +1,159 @@
+/* ===================== Lontano: the 19th century writing desk ===================== */
+/* The desk top itself is the composer's background (see .lc-composer in composer.css). Here: the light,
+   the back shelf with its instruments, the leather writing surface and the small animations. */
+
+/* ---------- wood and light ---------- */
+.dk-root {
+  background-color: #4a2814;
+  background-image:
+    linear-gradient(rgba(18,8,3,.2), rgba(18,8,3,.2)),
+    var(--dk-wood, linear-gradient(#5a3018, #4a2612));
+  background-size: auto, 1024px 768px;
+  isolation: isolate;
+}
+.dk-root > * { position: relative; z-index: 1; }
+.dk-root > .dk-light { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+/* cool daylight left when the candle is out */
+.dk-light::before { content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 900px at 0% 0%, rgba(190,205,225,.13), transparent 60%),
+    linear-gradient(rgba(6,8,14,.34), rgba(6,8,14,.44)); }
+.dk-root[data-lit='true'] .dk-light::before {
+  background:
+    radial-gradient(1100px 760px at 4% 40px, rgba(255,196,110,.42), rgba(255,170,80,.14) 42%, transparent 72%),
+    radial-gradient(150% 1300px at 0% 0%, transparent 40%, rgba(10,4,1,.5) 100%);
+  animation: dk-glow 5.2s ease-in-out infinite; }
+/* polish: a long soft sheen across the boards */
+.dk-light::after { content: ''; position: absolute; inset: 0; opacity: .5;
+  background: linear-gradient(104deg, transparent 8%, rgba(255,226,180,.1) 20%, transparent 31%, transparent 58%, rgba(255,226,180,.06) 68%, transparent 80%); }
+.dk-root[data-lit='false'] .dk-light::after { opacity: .25; }
+@keyframes dk-glow { 0%, 100% { opacity: 1; } 22% { opacity: .9; } 37% { opacity: .97; } 55% { opacity: .86; } 71% { opacity: .95; } 86% { opacity: .9; } }
+
+/* ---------- the shelf at the back of the desk ---------- */
+.dk-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.dk-shelf { --dk-h: clamp(78px, 9.3vw, 122px); position: relative; max-width: 1240px; margin: .6rem auto 0; padding: 12px clamp(.5rem, 2vw, 1.4rem) 0;
+  border-radius: 6px 6px 0 0;
+  background:
+    linear-gradient(rgba(255,210,150,.16), transparent 3px),
+    linear-gradient(rgba(12,5,2,.62), rgba(12,5,2,.4) 60%, rgba(12,5,2,.55)),
+    var(--dk-wood, linear-gradient(#5a3018, #4a2612)) 0 -180px / 1024px 768px;
+  box-shadow: inset 0 0 0 1px rgba(10,4,1,.7), inset 0 14px 22px rgba(0,0,0,.35), 0 16px 22px -6px rgba(0,0,0,.6); }
+.dk-row { list-style: none; margin: 0; padding: 0 0 13px; display: flex; align-items: flex-end; justify-content: space-between; gap: 2px; position: relative; z-index: 1; }
+.dk-item { flex: 0 1 auto; display: flex; min-width: 0; position: relative; }
+/* the ledge the instruments stand on: lit top face, moulded front edge */
+.dk-ledge { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; z-index: 0; border-radius: 0 0 3px 3px;
+  background:
+    linear-gradient(rgba(255,214,150,.3), rgba(255,200,130,.08) 13px, rgba(255,230,180,.55) 14px, rgba(60,28,10,.15) 16px, rgba(10,4,1,.62) 24px),
+    var(--dk-wood, linear-gradient(#6a3a1e, #5a3018)) 0 0 / 1024px 768px;
+  box-shadow: 0 3px 0 rgba(10,4,1,.6); }
+.dk-inst { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; color: inherit; font: inherit;
+  border-radius: 6px; -webkit-tap-highlight-color: transparent; transition: transform .18s ease, filter .18s ease; transform-origin: 50% 100%; }
+.dk-art { display: block; height: var(--dk-h); width: auto; overflow: visible; filter: drop-shadow(5px 2px 3px rgba(0,0,0,.42)); pointer-events: none; }
+.dk-inst:hover { transform: translateY(-3px) scale(1.035); filter: brightness(1.1); }
+.dk-inst:active { transform: translateY(0) scale(.99); }
+.dk-inst.is-current { filter: brightness(1.12); }
+.dk-inst.is-current::before { content: ''; position: absolute; left: 6%; right: 6%; bottom: -1px; height: 26%; border-radius: 50%; z-index: -1;
+  background: radial-gradient(closest-side, rgba(255,214,130,.62), rgba(255,190,90,.22) 60%, transparent); }
+.lc-composer .dk-inst:focus-visible { outline: 2px solid #f3dc96; outline-offset: 2px; }
+/* paper tags: the name of the instrument */
+.dk-tag { position: absolute; left: 50%; bottom: calc(100% - 14px); transform: translate(-50%, 4px) rotate(-2deg); padding: .16rem .5rem .12rem; white-space: nowrap; pointer-events: none;
+  font-family: var(--font-type); font-size: .66rem; letter-spacing: .07em; text-transform: uppercase; color: #2e2118;
+  background: linear-gradient(#f8f0de, #e8d9b6); border: 1px solid #a48a56; border-radius: 2px; box-shadow: 0 2px 5px rgba(0,0,0,.5);
+  opacity: 0; transition: opacity .15s, transform .15s; z-index: 5; }
+.dk-inst:hover .dk-tag, .dk-inst:focus-visible .dk-tag, .dk-inst.is-current .dk-tag, .dk-inst.is-open .dk-tag { opacity: 1; transform: translate(-50%, 0) rotate(-2deg); }
+.dk-item.is-candle .dk-tag { bottom: calc(100% - 44px); left: 70%; }
+.dk-item.is-watch .dk-tag { left: 40%; }
+.dk-item.is-watch .dk-inst.is-open .dk-tag { left: auto; right: 0; transform: rotate(-1deg); }
+
+/* ---------- alive ---------- */
+.dk-flame { transform-origin: 38px 49px; animation: dk-flicker 2.7s ease-in-out infinite; }
+.dk-halo { transform-origin: 38px 36px; animation: dk-halo 3.1s ease-in-out infinite; }
+@keyframes dk-flicker { 0%, 100% { transform: scale(1, 1) skewX(0); } 18% { transform: scale(.94, 1.07) skewX(-3deg); } 34% { transform: scale(1.04, .95) skewX(2deg); } 52% { transform: scale(.96, 1.05) skewX(4deg); } 70% { transform: scale(1.03, .97) skewX(-2deg); } 86% { transform: scale(.98, 1.03) skewX(1deg); } }
+@keyframes dk-halo { 0%, 100% { opacity: .95; transform: scale(1); } 40% { opacity: .75; transform: scale(.95); } 65% { opacity: 1; transform: scale(1.04); } }
+.dk-smoke path { stroke-dasharray: 60; animation: dk-smoke 2.6s ease-out forwards; }
+.dk-ember { animation: dk-ember 2.2s ease-out forwards; }
+@keyframes dk-smoke { 0% { stroke-dashoffset: 60; opacity: .75; transform: translateY(0); } 60% { stroke-dashoffset: 0; opacity: .5; } 100% { stroke-dashoffset: -30; opacity: 0; transform: translateY(-6px); } }
+@keyframes dk-ember { 0% { opacity: 1; } 100% { opacity: 0; } }
+.dk-rock { transform-origin: 48px 121px; }
+.dk-inst[data-anim='a'] .dk-rock { animation: dk-rock-a .9s ease-in-out; }
+.dk-inst[data-anim='b'] .dk-rock { animation: dk-rock-b .9s ease-in-out; }
+@keyframes dk-rock-a { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-11deg); } 60% { transform: rotate(9deg); } 82% { transform: rotate(-3deg); } }
+@keyframes dk-rock-b { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-11deg); } 60% { transform: rotate(9deg); } 82% { transform: rotate(-3.5deg); } }
+.dk-shake { transform-origin: 30px 121px; }
+.dk-sand { opacity: 0; }
+.dk-inst[data-anim] .dk-sand { opacity: 1; }
+.dk-inst[data-anim='a'] .dk-shake { animation: dk-shake-a .7s ease-in-out; }
+.dk-inst[data-anim='b'] .dk-shake { animation: dk-shake-b .7s ease-in-out; }
+.dk-inst[data-anim='a'] .dk-sand { animation: dk-sand-a .8s ease-out; }
+.dk-inst[data-anim='b'] .dk-sand { animation: dk-sand-b .8s ease-out; }
+@keyframes dk-shake-a { 0%, 100% { transform: none; } 15% { transform: translate(6px, -16px) rotate(118deg); } 30% { transform: translate(8px, -12px) rotate(126deg); } 45% { transform: translate(6px, -17px) rotate(116deg); } 60% { transform: translate(8px, -12px) rotate(126deg); } 78% { transform: translate(5px, -14px) rotate(100deg); } }
+@keyframes dk-shake-b { 0%, 100% { transform: none; } 15% { transform: translate(6px, -16px) rotate(118deg); } 30% { transform: translate(8px, -12px) rotate(126deg); } 45% { transform: translate(6px, -17px) rotate(117deg); } 60% { transform: translate(8px, -12px) rotate(126deg); } 78% { transform: translate(5px, -14px) rotate(100deg); } }
+@keyframes dk-sand-a { 0%, 20% { opacity: 0; transform: translateY(-22px); } 70%, 100% { opacity: 1; transform: none; } }
+@keyframes dk-sand-b { 0%, 20% { opacity: 0; transform: translateY(-23px); } 70%, 100% { opacity: 1; transform: none; } }
+
+/* ---------- the leather writing surface ---------- */
+.dk-pad { position: relative; padding: clamp(22px, 3.2vw, 38px); border-radius: 5px;
+  background-color: #1d3a2a;
+  background-image: linear-gradient(#4f9a70, #47895f), var(--dk-leather, linear-gradient(#777, #6a6a6a));
+  background-size: auto, 256px 256px; background-blend-mode: multiply;
+  box-shadow: 0 0 0 2px #1d0e06, 0 0 0 3px rgba(255,214,150,.22), 0 0 0 9px rgba(32,15,6,.55), 0 1px 0 10px rgba(255,214,150,.1),
+    inset 0 0 60px rgba(0,0,0,.5), inset 0 3px 7px rgba(0,0,0,.55); }
+/* tooled gilt border: two fillets and a running dot */
+.dk-pad::before { content: ''; position: absolute; inset: 8px; border: 1.5px solid rgba(214,176,92,.85); border-radius: 2px; pointer-events: none;
+  outline: 1px solid rgba(214,176,92,.5); outline-offset: -6px; box-shadow: inset 0 0 0 1px rgba(60,40,6,.4), 0 0 0 1px rgba(60,40,6,.3); }
+.dk-pad::after { content: ''; position: absolute; inset: 11px; pointer-events: none; opacity: .75;
+  background:
+    radial-gradient(circle, #e4c478 0 1px, transparent 1.4px) 0 0 / 8px 3px repeat-x,
+    radial-gradient(circle, #e4c478 0 1px, transparent 1.4px) 0 100% / 8px 3px repeat-x,
+    radial-gradient(circle, #e4c478 0 1px, transparent 1.4px) 0 0 / 3px 8px repeat-y,
+    radial-gradient(circle, #e4c478 0 1px, transparent 1.4px) 100% 0 / 3px 8px repeat-y; }
+.dk-pad > * { position: relative; z-index: 1; }
+/* candle light falling on the leather */
+.dk-root[data-lit='true'] .dk-pad { box-shadow: 0 0 0 2px #1d0e06, 0 0 0 3px rgba(255,214,150,.22), 0 0 0 9px rgba(32,15,6,.55), 0 1px 0 10px rgba(255,214,150,.1),
+    inset 0 0 60px rgba(0,0,0,.5), inset 0 3px 7px rgba(0,0,0,.55), inset 90px 60px 120px -60px rgba(255,196,110,.22); }
+
+/* ---------- things lying on the desk top ---------- */
+.dk-clutter { display: none; }
+.dk-flat { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(7px 6px 5px rgba(0,0,0,.5)); }
+@media (min-width: 1200px) {
+  .dk-clutter { display: grid; gap: 2.4rem; align-content: start; padding-top: 1.6rem; width: 124px; }
+  .dk-clutter > :nth-child(2) { width: 112px; margin-left: 8px; }
+  .dk-clutter > :nth-child(3) { width: 150px; margin-left: -18px; transform: rotate(64deg); transform-origin: 50% 50%; margin-top: 3.4rem; }
+}
+
+/* ---------- the blotter rolling over the sheet ---------- */
+.dk-blotrun { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; border-radius: 5px; }
+.dk-blotrun-tool { position: absolute; top: 12%; left: 0; width: min(46%, 250px); animation: dk-blotrun 1.7s cubic-bezier(.45,.05,.4,1) forwards; }
+.dk-blotrun-tool .dk-art { width: 100%; height: auto; filter: drop-shadow(8px 12px 9px rgba(0,0,0,.5)); }
+.dk-blotrun-tool .dk-rock { animation: dk-rock-a .85s ease-in-out 2; }
+@keyframes dk-blotrun { 0% { transform: translate(-110%, -10%); opacity: 0; } 12% { opacity: 1; } 50% { transform: translate(60%, 60%); } 88% { opacity: 1; } 100% { transform: translate(240%, 150%); opacity: 0; } }
+.lc-desk-sheet.is-blotted .lc-ink-text, .lc-desk-sheet.is-blotted .lc-draw { animation: dk-dry 1.9s ease-out; }
+@keyframes dk-dry { 0% { filter: saturate(1.5) brightness(.8); } 55% { filter: saturate(1.4) brightness(.82); } 100% { filter: none; } }
+
+/* ---------- phones and small tablets: the instruments move to a compact tray ---------- */
+@media (max-width: 899px) {
+  .dk-shelf { --dk-h: 58px; margin-top: .35rem; padding: 6px 0 0; border-radius: 0; }
+  .dk-row { justify-content: flex-start; gap: 4px; padding: 0 .6rem 9px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+  .dk-row::-webkit-scrollbar { display: none; }
+  .dk-item { flex: none; scroll-snap-align: center; }
+  .dk-inst { min-width: 52px; min-height: 84px; padding-top: 2px; }
+  .dk-inst:hover { transform: none; }
+  .dk-ledge { height: 30px;
+    background:
+      linear-gradient(rgba(255,214,150,.3), rgba(255,200,130,.08) 10px, rgba(255,230,180,.5) 11px, rgba(20,9,3,.82) 13px, rgba(20,9,3,.82) 30px),
+      var(--dk-wood, linear-gradient(#6a3a1e, #5a3018)) 0 0 / 1024px 768px; }
+  /* tags become small engraved captions under each instrument, always visible */
+  .dk-tag, .dk-item .dk-tag, .dk-item.is-watch .dk-inst.is-open .dk-tag { position: static; order: 2; opacity: 1; transform: none; margin-top: 3px; padding: 0 2px; max-width: 84px; overflow: hidden; text-overflow: ellipsis;
+    font-size: .56rem; letter-spacing: .04em; color: #e6d3a8; background: none; border: 0; box-shadow: none; line-height: 14px; }
+  .dk-inst:hover .dk-tag, .dk-inst:focus-visible .dk-tag, .dk-inst.is-current .dk-tag, .dk-inst.is-open .dk-tag { transform: none; }
+  .dk-inst.is-current .dk-tag { color: #fff; text-decoration: underline; text-decoration-color: #d9b566; text-underline-offset: 2px; }
+  .dk-inst.is-current::before { bottom: 16px; }
+  .dk-pad { padding: 14px; box-shadow: 0 0 0 2px #1d0e06, 0 0 0 3px rgba(255,214,150,.22), inset 0 0 40px rgba(0,0,0,.5), inset 0 3px 7px rgba(0,0,0,.55); }
+  .dk-pad::before { inset: 5px; outline: 0; }
+  .dk-pad::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-blotrun { display: none; }
+  .dk-smoke path { stroke-dashoffset: 0; opacity: .4; }
+  .dk-ember { opacity: 0; }
+}

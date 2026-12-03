@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import { hash, rng, shade } from './geometry'
 import './catalog.css'
 import './catalog/strings'
-import { EMBLEMS, emblemMarkup } from './catalog/sealEmblems'
+import { EMBLEMS, SEAL_LETTERS, emblemMarkup, isLetterEmblem } from './catalog/sealEmblems'
 import type { SealGroup } from './catalog/sealEmblems'
 
 export type { SealGroup }
+export { SEAL_LETTERS, isLetterEmblem }
 export const SEAL_GROUPS: SealGroup[] = ['initials', 'heraldic', 'nature', 'celestial', 'symbols', 'ornaments']
 export const sealGroupKey = (g: SealGroup) => 'composer.sealGroup.' + g
 
@@ -13,24 +14,59 @@ export interface SealEmblemDef {
   id: string
   nameKey: string
   group: SealGroup
-  /** artwork in a 40 x 40 box using currentColor; null for the initial emblems, which are drawn from the sender's name */
+  /** artwork in a 40 x 40 box using currentColor; null for the initial emblems, which are drawn from a letter */
   art: ReactNode | null
 }
 
 /**
- * Emblem ids may carry an optional trim suffix after a plus sign ("anchor+ribbon", "rose+twine").
- * Everything before the plus is the emblem id proper; unknown ids fall back to the initial.
+ * The value stored in LetterDesign.envelope.sealEmblem is "<emblem>[:<letters>][+<trim>]":
+ *   "anchor", "rose+twine", "initial-roman:M", "monogram:GB+ribbon".
+ * - <emblem> is the emblem id proper; unknown ids fall back to the initial.
+ * - <letters> is one capital A to Z (two for the monogram), the letter cut into a lettered emblem.
+ *   Without it (every letter written before letters could be chosen) the seal shows the sender's initial.
+ * - <trim> is what lies under the seal.
  */
 export type SealTrim = 'ribbon' | 'twine'
 export const SEAL_TRIMS: SealTrim[] = ['ribbon', 'twine']
-export function parseSealEmblem(value: string): { emblem: string; trim: SealTrim | null } {
-  const [emblem, trim] = (value || 'initial').split('+')
-  return { emblem: emblem || 'initial', trim: trim === 'ribbon' || trim === 'twine' ? trim : null }
+const cleanLetters = (raw: string | null | undefined, max: number): string | null => {
+  const l = Array.from((raw ?? '').toUpperCase()).filter(c => SEAL_LETTERS.includes(c)).slice(0, max).join('')
+  return l || null
 }
-/** Compose an emblem id with an optional trim: withSealTrim('anchor', 'ribbon') gives 'anchor+ribbon'. */
-export function withSealTrim(emblem: string, trim: SealTrim | null): string {
-  const id = parseSealEmblem(emblem).emblem
-  return trim ? id + '+' + trim : id
+export function parseSealEmblem(value: string): { emblem: string; trim: SealTrim | null; letter: string | null } {
+  const [head, trim] = (value || 'initial').split('+')
+  const [emblem, raw] = head.split(':')
+  const id = emblem || 'initial'
+  return { emblem: id, trim: trim === 'ribbon' || trim === 'twine' ? trim : null, letter: isLetterEmblem(id) ? cleanLetters(raw, id === 'monogram' ? 2 : 1) : null }
+}
+const compose = (emblem: string, letter: string | null, trim: SealTrim | null) => emblem + (letter ? ':' + letter : '') + (trim ? '+' + trim : '')
+/** Set or remove the trim, keeping emblem and letter: withSealTrim('anchor', 'ribbon') gives 'anchor+ribbon'. */
+export function withSealTrim(value: string, trim: SealTrim | null): string {
+  const p = parseSealEmblem(value)
+  return compose(p.emblem, p.letter, trim)
+}
+/**
+ * Set the letter of a lettered emblem, keeping emblem and trim: withSealLetter('initial-roman+ribbon', 'M')
+ * gives 'initial-roman:M+ribbon'. Two letters are kept for the monogram only; null (or anything that is
+ * not A to Z) removes the letter, which brings back the sender's initial. No effect on other emblems.
+ */
+export function withSealLetter(value: string, letter: string | null): string {
+  const p = parseSealEmblem(value)
+  return compose(p.emblem, isLetterEmblem(p.emblem) ? cleanLetters(letter, p.emblem === 'monogram' ? 2 : 1) : null, p.trim)
+}
+/** Switch to another emblem, keeping the trim and (between lettered emblems) the chosen letter. */
+export function withSealEmblem(value: string, emblemId: string): string {
+  const p = parseSealEmblem(value)
+  const id = parseSealEmblem(emblemId).emblem
+  return compose(id, isLetterEmblem(id) ? cleanLetters(p.letter, id === 'monogram' ? 2 : 1) : null, p.trim)
+}
+/**
+ * The letter(s) a seal shows: the one chosen in the emblem value, else the first letter of `fallback`
+ * (the sender's name or initial), upper case. Empty for emblems without a letter.
+ */
+export function sealLetter(value: string, fallback?: string): string {
+  const p = parseSealEmblem(value)
+  if (!isLetterEmblem(p.emblem)) return ''
+  return p.letter ?? (Array.from((fallback ?? '').trim())[0] ?? 'L').toLocaleUpperCase()
 }
 
 /** Emblems grouped for the pickers, in display order. */
@@ -47,13 +83,13 @@ export const SEAL_EMBLEMS: SealEmblemDef[] = EMBLEMS.map(e => ({
 /**
  * Standalone SVG of an emblem for use as a relief / height map texture:
  * square viewBox (0 0 40 40), the emblem in solid white on a transparent background, no filters.
- * Works for every emblem id (a trim suffix is ignored); for the initial emblems pass the sender's
- * name or first letter. Note: when rasterised through an <img>, web fonts are not available to the
+ * Works for every emblem value (a trim suffix is ignored). Lettered emblems show the letter chosen in
+ * the value ("initial-script:M"); pass the sender's name or first letter as the fallback. Note: when rasterised through an <img>, web fonts are not available to the
  * SVG, so lettered emblems fall back to a system serif there.
  */
 export function sealEmblemSvg(emblemId: string, initial?: string): string {
-  const { emblem } = parseSealEmblem(emblemId)
-  const inner = emblemMarkup(emblem, initial).replace(/currentColor/g, '#fff')
+  const { emblem, letter } = parseSealEmblem(emblemId)
+  const inner = emblemMarkup(emblem, letter ?? initial).replace(/currentColor/g, '#fff')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="512" height="512" color="#fff">${inner}</svg>`
 }
 
@@ -167,9 +203,9 @@ function bodyOf(seed: number): Body {
 export interface WaxSealArtProps {
   /** hex colour; the hexes of WAX_COLORS also select their finish */
   color: string
-  /** emblem id, optionally with a trim suffix ("rose+ribbon") */
+  /** emblem value, optionally with a chosen letter and a trim suffix ("rose+ribbon", "initial-roman:M") */
   emblem: string
-  /** name or letter used by the lettered emblems */
+  /** name or letter used by the lettered emblems when the emblem value carries no letter (the sender's) */
   initial?: string
   /** unique id prefix for gradients/filters */
   uid: string
@@ -183,13 +219,13 @@ const lv = (g: number) => `rgb(255,${g},0)`
 
 /** Wax seal artwork centred on 0,0 with a radius of about 50 units. Lit from the upper left. */
 export function WaxSealArt({ color, emblem, initial, uid, cheap }: WaxSealArtProps) {
-  const { emblem: emblemId, trim } = parseSealEmblem(emblem)
+  const { emblem: emblemId, trim, letter } = parseSealEmblem(emblem)
   const def = waxByColor(color)
   const finish: WaxFinish = def?.finish ?? 'plain'
   const metal = finish === 'metallic', pearl = finish === 'pearl'
   const hi = shade(color, metal ? 0.5 : 0.32), lo = shade(color, -0.42), mid = shade(color, -0.14)
   const B = bodyOf(hash(emblemId + color.toLowerCase()))
-  const art = artOf(emblemMarkup(emblemId, initial))
+  const art = artOf(emblemMarkup(emblemId, letter ?? initial))
   const place = `translate(${B.mx.toFixed(2)} ${B.my.toFixed(2)}) rotate(${B.rot.toFixed(1)})`
   const emb = (c: string, dx = 0, dy = 0, o = 1) => <g transform={`translate(${-26 + dx} ${-26 + dy}) scale(1.3)`} style={{ color: c }} opacity={o}>{art}</g>
   const drop = B.drop && <circle cx={B.drop[0]} cy={B.drop[1]} r={B.drop[2]} />

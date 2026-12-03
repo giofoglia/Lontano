@@ -4,7 +4,7 @@ import type { LetterDesign, User } from '../../types'
 import { useT } from '../../lib/i18n'
 import './strings'
 import './sealing.css'
-import { Director } from './timeline'
+import { DROPS, Director, initialUi } from './timeline'
 import type { UiState } from './timeline'
 import { Fallback2D } from './Fallback2D'
 import type { SealingScene } from './scene'
@@ -13,9 +13,9 @@ export interface SealingCeremonyProps {
   design: LetterDesign
   sender: User
   recipient: User | null
-  /** fired once the wax has set (also after Skip, and at the end of the flat fallback) */
+  /** fired once the wax has set after the user pressed the seal (also after Skip, an explicit choice) */
   onSealed: () => void
-  /** play the whole ceremony without waiting for the user (replays, demos) */
+  /** play the whole ceremony without waiting for the user (the Lab replay only; never in the composer) */
   autoPlay?: boolean
 }
 
@@ -47,14 +47,15 @@ const RING = 2 * Math.PI * 19
 
 /**
  * The sealing ceremony: a candle-lit desk in real-time 3D on which the letter is closed, the wax is
- * melted and dripped, and the seal is pressed. The visitor does the three gestures (hold, hold, press);
- * each one also happens by itself after a few seconds. Falls back to a flat sequence without WebGL
- * or when reduced motion is preferred.
+ * melted and dripped, and the seal is pressed. The writer does every gesture (tap, tap, hold, hold,
+ * press and hold); nothing ever happens by itself: the scene waits, alive, for as long as it takes.
+ * Falls back to a flat sequence (which also waits for its presses) without WebGL or when reduced
+ * motion is preferred.
  */
 export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay = false }: SealingCeremonyProps) {
   const t = useT()
   const [mode, setMode] = useState<Mode>(() => (reducedMotion() || !canUse3d() ? '2d' : 'loading'))
-  const [ui, setUi] = useState<UiState>({ phase: 'envelope', waiting: null })
+  const [ui, setUi] = useState<UiState>(initialUi)
   const [sealed, setSealed] = useState(false)
   const [run, setRun] = useState(0)
   const [skipped, setSkipped] = useState(false)
@@ -201,20 +202,41 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
   // ---- input: one big forgiving target; pointer, touch and keyboard all "hold" the same thing
   const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
+    if (heldPointer.current !== null) return
+    heldPointer.current = e.pointerId
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
-    directorRef.current?.press()
+    if (heldKey.current === null) directorRef.current?.press()
   }
-  const up = () => directorRef.current?.release()
+  const heldKey = useRef<string | null>(null)
+  const heldPointer = useRef<number | null>(null)
+  const up = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    // a second finger lifting must not end the hold of the first
+    if (heldPointer.current !== null && e.pointerId !== heldPointer.current) return
+    heldPointer.current = null
+    if (heldKey.current === null) directorRef.current?.release()
+  }
+  const drop = () => { heldKey.current = null; heldPointer.current = null; directorRef.current?.release() }
   const keyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== ' ' && e.key !== 'Enter') return
     e.preventDefault()
-    if (!e.repeat) directorRef.current?.press()
+    // a held key repeats: only its first keydown is a press
+    if (e.repeat || heldKey.current !== null) return
+    heldKey.current = e.key
+    directorRef.current?.press()
   }
   const keyUp = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== ' ' && e.key !== 'Enter') return
     e.preventDefault()
-    directorRef.current?.release()
+    if (e.key !== heldKey.current) return
+    heldKey.current = null
+    if (heldPointer.current === null) directorRef.current?.release()
   }
+  // a hold must never outlive the window losing focus (the key or pointer up would be missed)
+  useEffect(() => {
+    const lose = () => { heldKey.current = null; heldPointer.current = null; directorRef.current?.release() }
+    window.addEventListener('blur', lose)
+    return () => window.removeEventListener('blur', lose)
+  }, [])
 
   const skip = () => {
     if (mode === '2d') { setSkipped(true); return }
@@ -227,21 +249,37 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
   }
 
   const phase = ui.phase
-  const interactive = mode === '3d' && !autoPlay && (phase === 'heat' || phase === 'drip' || phase === 'press')
-  const hint = !interactive || !ui.waiting ? '' : t(ui.waiting === 'press' ? 'composer.seal3d.hint.press' : 'composer.seal3d.hint.hold')
-  const caption = mode === 'loading' ? t('composer.seal3d.loading') : t('composer.seal3d.' + phase)
-  const showRing = mode === '3d' && (phase === 'heat' || phase === 'drip' || phase === 'press')
+  const gated = phase === 'letter' || phase === 'flap' || phase === 'heat' || phase === 'drip' || phase === 'press'
+  const interactive = mode === '3d' && !autoPlay && gated
+  const waiting = interactive ? ui.waiting : null
+  const dropCount = t('composer.seal3d.hint.drops', { n: ui.drops, of: DROPS })
+  // what to do right now; empty while the scene is moving on its own between two gestures
+  const hintOf = (g: typeof ui.waiting) => g === 'letter' || g === 'flap' ? t('composer.seal3d.hint.tap')
+    : g === 'heat' ? t('composer.seal3d.hint.hold')
+    : g === 'drip' ? `${t('composer.seal3d.hint.drip')} · ${dropCount}`
+    : g === 'press' ? t(ui.short ? 'composer.seal3d.hint.short' : 'composer.seal3d.hint.press') : ''
+  const hint = !interactive ? ''
+    : waiting ? hintOf(waiting)
+    : !ui.held ? ''
+    : phase === 'heat' ? t('composer.seal3d.hint.keep')
+    : phase === 'drip' ? `${t('composer.seal3d.hint.keep')} · ${dropCount}`
+    : phase === 'press' ? t(ui.full ? 'composer.seal3d.hint.release' : 'composer.seal3d.hint.deeper') : ''
+  const caption = mode === 'loading' ? t('composer.seal3d.loading')
+    : waiting && ui.nudge ? t('composer.seal3d.nudge.' + waiting)
+    : t('composer.seal3d.' + (autoPlay && gated ? 'auto.' : '') + phase)
+  const showRing = mode === '3d' && gated && !autoPlay
 
   return (
-    <div className="seal3d" ref={hostRef} data-mode={mode} data-phase={phase} data-waiting={interactive && ui.waiting ? '' : undefined} data-sealed={sealed ? '' : undefined}
-      role="group" aria-label={t('composer.seal3d.stage')}>
+    <div className="seal3d" ref={hostRef} data-mode={mode} data-phase={phase} data-waiting={waiting ? '' : undefined} data-held={interactive && ui.held ? '' : undefined}
+      data-nudge={waiting && ui.nudge ? '' : undefined} data-hint={hint ? '' : undefined} data-sealed={sealed ? '' : undefined}
+      role="group" aria-label={t('composer.seal3d.stage')} onContextMenu={sealed ? undefined : e => e.preventDefault()}>
       {mode !== '2d' && <div className="seal3d-vignette" aria-hidden="true" />}
-      {mode === '2d' && <Fallback2D key={run} design={design} sender={sender} recipient={recipient} still={still} finished={skipped || (sealed && run === 0 && start3d.current)} onDone={announceSealed} />}
+      {mode === '2d' && <Fallback2D key={run} design={design} sender={sender} recipient={recipient} still={still} auto={autoPlay} finished={skipped || (sealed && run === 0 && start3d.current)} onDone={announceSealed} />}
       {mode !== '2d' && (
         <button type="button" ref={actionRef} className="seal3d-action"
-          aria-label={interactive ? `${caption}. ${t(phase === 'press' ? 'composer.seal3d.hint.press' : 'composer.seal3d.hint.hold')}. ${t('composer.seal3d.hint.keys')}` : caption}
-          onPointerDown={down} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onBlur={up}
-          onKeyDown={keyDown} onKeyUp={keyUp} onContextMenu={e => e.preventDefault()} />
+          aria-label={interactive ? `${t('composer.seal3d.' + phase)}. ${hintOf(phase)}. ${t('composer.seal3d.hint.keys')}` : caption}
+          onPointerDown={down} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onBlur={drop}
+          onKeyDown={keyDown} onKeyUp={keyUp} onContextMenu={e => e.preventDefault()} onDragStart={e => e.preventDefault()} />
       )}
       {mode !== '2d' && (
         <div className="seal3d-hud">

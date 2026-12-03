@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useT } from '../../lib/i18n'
 import { STAMPS, Stamp, stampById, stampsBySeries } from '../stamps'
-import { SEAL_TRIMS, WAX_COLORS, WaxSeal, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealTrim } from '../seals'
+import { SEAL_LETTERS, SEAL_TRIMS, WAX_COLORS, WaxSeal, isLetterEmblem, parseSealEmblem, sealEmblemsByGroup, sealLetter, waxSwatch, withSealEmblem, withSealLetter, withSealTrim } from '../seals'
 import type { SealTrim, WaxColorDef } from '../seals'
 import { KEEPSAKES, KeepsakeArt, keepsakesByGroup } from '../keepsakes'
 
@@ -78,12 +78,28 @@ const WAX_GROUPS: { id: string; match: (w: WaxColorDef) => boolean }[] = [
 export function SealPicker({ emblem, color, initial, uid, onChange }: { emblem: string; color: string; initial?: string; uid: string; onChange: (patch: { sealEmblem?: string; sealColor?: string }) => void }) {
   const t = useT()
   const { emblem: emblemId, trim } = parseSealEmblem(emblem)
+  // the letter on the lettered emblems: the chosen one, else the sender's initial
+  const lettered = isLetterEmblem(emblemId)
+  const letters = lettered ? sealLetter(emblem, initial) : sealLetter(withSealLetter('initial', parseSealEmblem(emblem).letter), initial)
+  const first = letters.slice(0, 1), second = emblemId === 'monogram' ? letters.slice(1, 2) : ''
+  const setLetters = (l: string) => onChange({ sealEmblem: withSealLetter(emblem, l) })
+  const strip = (label: string, current: string, pick: (l: string) => void, none?: string) => (
+    <span className="lk-letters" role="group" aria-label={label}>
+      <span className="lk-trims-label">{label}</span>
+      <span className="lk-letter-grid">
+        {none !== undefined && <button type="button" className={'lk-letter is-none' + (current === '' ? ' is-on' : '')} aria-pressed={current === ''} onClick={() => pick('')}>{none}</button>}
+        {SEAL_LETTERS.map(l => (
+          <button key={l} type="button" className={'lk-letter' + (current === l ? ' is-on' : '')} aria-pressed={current === l} aria-label={t('composer.seal.letter.pick', { l })} onClick={() => pick(l)}>{l}</button>
+        ))}
+      </span>
+    </span>
+  )
   const groups = sealEmblemsByGroup()
   const currentGroup = groups.find(g => g.emblems.some(e => e.id === emblemId))?.group ?? 'initials'
   const [filter, setFilter] = useState<string>(currentGroup)
   const shown = filter === 'all' ? groups : groups.filter(g => g.group === filter)
   const custom = !WAX_COLORS.some(w => w.color.toLowerCase() === color.toLowerCase())
-  const setTrim = (tr: SealTrim | null) => onChange({ sealEmblem: withSealTrim(emblemId, tr) })
+  const setTrim = (tr: SealTrim | null) => onChange({ sealEmblem: withSealTrim(emblem, tr) })
   return (
     <div className="lk-picker">
       <div className="lk-current">
@@ -99,6 +115,13 @@ export function SealPicker({ emblem, color, initial, uid, onChange }: { emblem: 
           </span>
         </span>
       </div>
+      {lettered && (
+        <div className="lk-letterbox">
+          {strip(t(emblemId === 'monogram' ? 'composer.seal.letter.first' : 'composer.seal.letter.title'), first, l => setLetters(l + second))}
+          {emblemId === 'monogram' && strip(t('composer.seal.letter.second'), second, l => setLetters(first + l), t('composer.seal.letter.mirror'))}
+          <span className="lk-letter-hint">{t('composer.seal.letter.hint')}</span>
+        </div>
+      )}
       <Chips value={filter} onChange={setFilter} label={t('composer.seal.title')} options={groups.map(g => ({ id: g.group as string, name: t(g.nameKey), n: g.emblems.length }))} />
       <div className="lk-scroll">
         {shown.map(g => (
@@ -106,8 +129,8 @@ export function SealPicker({ emblem, color, initial, uid, onChange }: { emblem: 
             {filter === 'all' && <h4 className="lc-family-title">{t(g.nameKey)}</h4>}
             <div className="lc-grid is-seals">
               {g.emblems.map(e => (
-                <Tile key={e.id} selected={emblemId === e.id} label={t(e.nameKey)} onClick={() => onChange({ sealEmblem: withSealTrim(e.id, trim) })}>
-                  <WaxSeal cheap color={color} emblem={e.id} initial={initial} uid={uid + e.id} size={50} />
+                <Tile key={e.id} selected={emblemId === e.id} label={t(e.nameKey)} onClick={() => onChange({ sealEmblem: withSealEmblem(emblem, e.id) })}>
+                  <WaxSeal cheap color={color} emblem={e.art === null ? withSealLetter(e.id, first) : e.id} initial={initial} uid={uid + e.id} size={50} />
                 </Tile>
               ))}
             </div>

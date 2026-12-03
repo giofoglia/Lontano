@@ -11,7 +11,7 @@ import {
   SEAL_EMBLEMS, WAX_COLORS, WaxSeal, KEEPSAKES, KeepsakeArt, MAX_ATTACHMENTS,
 } from '../composer'
 import { stampsBySeries } from '../composer/stamps'
-import { SEAL_TRIMS, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealTrim } from '../composer/seals'
+import { SEAL_LETTERS, SEAL_TRIMS, isLetterEmblem, parseSealEmblem, sealEmblemsByGroup, sealLetter, waxSwatch, withSealEmblem, withSealLetter, withSealTrim } from '../composer/seals'
 import type { SealTrim } from '../composer/seals'
 import { keepsakesByGroup } from '../composer/keepsakes'
 import { SealingReplay } from '../composer/sealing/SealingReplay'
@@ -203,6 +203,7 @@ function Stationery({ me, friend, design, setDesign }: { me: User; friend: User;
   const env = design.envelope
   const set = (p: Partial<LetterDesign>) => setDesign({ ...design, ...p })
   const setEnv = (p: Partial<LetterDesign['envelope']>) => setDesign({ ...design, envelope: { ...env, ...p } })
+  const labLetter = (parseSealEmblem(env.sealEmblem).letter ?? sealLetter('initial', me.name)).slice(0, 1)
   const hasKeepsake = (id: string) => design.attachments.some(a => a.src === id)
   const toggleKeepsake = (id: string, kind: 'flower' | 'keepsake') => set({
     attachments: hasKeepsake(id) ? design.attachments.filter(a => a.src !== id)
@@ -236,8 +237,11 @@ function Stationery({ me, friend, design, setDesign }: { me: User; friend: User;
             <div className="lab-chips">{WAX_COLORS.map(w => <button key={w.id} className={'chip' + (env.sealColor === w.color ? ' on' : '')} onClick={() => setEnv({ sealColor: w.color })}><span className="swatch" style={{ background: waxSwatch(w) }} />{t(w.nameKey)}</button>)}
               <label className="chip"><input type="color" value={env.sealColor} onChange={e => setEnv({ sealColor: e.target.value })} /> Custom</label></div>
             <div className="lab-chips">{([null, ...SEAL_TRIMS] as (SealTrim | null)[]).map(tr => <button key={tr ?? 'none'} className={'chip' + (parseSealEmblem(env.sealEmblem).trim === tr ? ' on' : '')} onClick={() => setEnv({ sealEmblem: withSealTrim(env.sealEmblem, tr) })}>{t('composer.seal.trim.' + (tr ?? 'none'))}</button>)}</div>
+            {isLetterEmblem(parseSealEmblem(env.sealEmblem).emblem) && <div className="lab-chips" role="group" aria-label="Letter on the seal">
+              <button className={'chip' + (parseSealEmblem(env.sealEmblem).letter === null ? ' on' : '')} onClick={() => setEnv({ sealEmblem: withSealLetter(env.sealEmblem, null) })}>Sender's initial</button>
+              {SEAL_LETTERS.map(l => <button key={l} className={'chip' + (parseSealEmblem(env.sealEmblem).letter === l ? ' on' : '')} onClick={() => setEnv({ sealEmblem: withSealLetter(env.sealEmblem, l) })}>{l}</button>)}</div>}
             {sealEmblemsByGroup().map(g => <div key={g.group} className="lab-family"><h3 className="fine">{t(g.nameKey)} ({g.emblems.length})</h3>
-              <div className="lab-grid">{g.emblems.map(s => <button key={s.id} className={'tile' + (parseSealEmblem(env.sealEmblem).emblem === s.id ? ' on' : '')} onClick={() => setEnv({ sealEmblem: withSealTrim(s.id, parseSealEmblem(env.sealEmblem).trim) })} title={t(s.nameKey)}><WaxSeal color={env.sealColor} emblem={s.id} initial={me.name} uid={'lab-' + s.id} size={64} /><small>{t(s.nameKey)}</small></button>)}</div></div>)}</section>
+              <div className="lab-grid">{g.emblems.map(s => <button key={s.id} className={'tile' + (parseSealEmblem(env.sealEmblem).emblem === s.id ? ' on' : '')} onClick={() => setEnv({ sealEmblem: withSealEmblem(env.sealEmblem, s.id) })} title={t(s.nameKey)}><WaxSeal color={env.sealColor} emblem={isLetterEmblem(s.id) ? withSealLetter(s.id, labLetter) : s.id} initial={me.name} uid={'lab-' + s.id} size={64} /><small>{t(s.nameKey)}</small></button>)}</div></div>)}</section>
           <section className="sheet"><h2>Keepsakes <span className="count">{KEEPSAKES.length}</span></h2>
             <p className="fine">Tap to slip up to {MAX_ATTACHMENTS} into the letter.</p>
             {keepsakesByGroup().map(g => <div key={g.group} className="lab-family"><h3 className="fine">{t(g.nameKey)} ({g.keepsakes.length})</h3>

@@ -34,3 +34,15 @@
   .lk-current-art { min-width: 88px; min-height: 88px; }
   .lk-picker .lc-grid.is-keeps .lc-swatch { width: 78px; }
 }
+
+/* ---------- seal picker: the letter cut into a lettered emblem ---------- */
+.lk-letterbox { display: grid; gap: .45rem; padding: .5rem .6rem; background: rgba(255,252,240,.5); border: 1px solid rgba(120,90,50,.25); border-radius: 4px; }
+.lk-letters { display: grid; gap: .25rem; color: var(--ink-soft); }
+.lk-letter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.lk-letter { min-width: 40px; min-height: 40px; padding: 0; cursor: pointer; touch-action: manipulation; font-family: var(--font-title, Georgia, serif); font-size: 1.15rem; line-height: 1;
+  color: var(--ink); background: rgba(255,252,240,.6); border: 1px solid rgba(120,90,50,.35); border-radius: 4px; }
+.lk-letter.is-none { grid-column: span 3; font-family: var(--font-type); font-size: .68rem; letter-spacing: .04em; }
+.lk-letter:hover { background: rgba(255,255,255,.85); }
+.lk-letter.is-on { background: var(--wax-dark, #6e1616); border-color: #3c0a0a; color: #fff4e0; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.lk-letter:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
+.lk-letter-hint { font-size: .82rem; line-height: 1.3; color: var(--ink-soft); }

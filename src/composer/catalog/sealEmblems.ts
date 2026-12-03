@@ -15,7 +15,32 @@ export interface LetterSpec {
   mirror?: boolean
   /** optical x offset */
   dx?: number
+  /** extra weight (stroke width) for faces whose hairlines would not survive in wax */
+  stroke?: number
+  /** which measured face the letter is set in (see METRICS) */
+  face: Face
+  /** the area the letter may fill, in the 40 x 40 box: centre, width, height; A to Z are scaled and centred into it */
+  box: [number, number, number, number]
 }
+
+type Face = 'fell' | 'cinzel' | 'pinyon' | 'fraktur'
+/**
+ * Ink bounds of the capitals A to Z in the four seal faces, in hundredths of an em and relative to a
+ * centred text anchor on the baseline: left, right, ascent, descent. Measured once from the web fonts
+ * (IM Fell English italic, Cinzel 700, Pinyon Script, UnifrakturMaguntia), so that every letter can be
+ * centred on its ink and sized to fit its seal without any DOM. A script Q is twice as wide as an I.
+ */
+const METRICS: Record<Face, number[][]> = (() => {
+  const raw: Record<Face, string> = {
+    fell: '45 38 69 2,29 30 70 0,19 34 71 1,34 36 69 1,34 36 69 2,27 41 70 1,25 36 72 1,46 52 69 3,22 27 68 3,27 33 72 26,36 58 69 27,34 29 68 2,49 57 69 2,37 51 69 1,23 28 66 1,28 33 67 0,33 94 74 37,33 60 69 26,25 30 73 1,29 51 76 1,41 51 71 1,25 51 72 1,36 62 67 -1,38 44 70 2,22 43 65 2,40 70 66 34',
+    cinzel: '39 39 73 0,30 31 70 0,35 35 72 2,37 38 70 0,28 29 72 0,26 25 72 0,38 40 72 2,39 39 70 0,15 16 70 0,19 16 70 21,34 40 70 0,27 30 70 0,49 49 72 2,41 41 72 2,40 40 72 2,29 30 70 0,40 92 72 29,33 42 70 0,25 25 72 2,32 33 72 0,38 38 70 2,39 40 70 2,53 51 72 2,39 40 70 0,39 39 70 0,29 31 72 0',
+    pinyon: '40 64 69 1,40 61 71 1,17 53 72 13,40 59 68 1,25 50 69 14,31 79 77 1,26 48 71 1,43 76 69 1,34 67 68 1,56 65 69 37,42 86 71 1,38 65 69 2,47 78 73 1,36 103 74 1,26 47 69 1,31 56 69 1,35 52 69 15,42 49 69 1,26 63 69 1,28 86 75 1,26 52 69 1,25 64 75 3,42 105 71 3,43 71 71 1,30 61 71 12,38 49 69 3',
+    fraktur: '39 39 72 3,45 42 73 2,32 33 73 2,39 38 74 4,33 34 73 2,37 36 74 13,37 36 72 3,36 35 78 14,33 33 74 13,34 34 74 26,40 39 72 3,28 27 71 2,53 54 71 6,42 43 71 3,36 35 72 3,44 43 71 17,38 38 72 7,45 44 73 2,36 36 72 2,35 36 72 1,35 33 70 7,42 43 73 3,52 52 72 2,35 34 73 2,41 41 74 16,32 32 74 14',
+  }
+  const out = {} as Record<Face, number[][]>
+  for (const k of Object.keys(raw) as Face[]) out[k] = raw[k].split(',').map(g => g.split(' ').map(v => Number(v) / 100))
+  return out
+})()
 
 export interface EmblemSpec {
   id: string
@@ -80,12 +105,12 @@ const SERIF = `'IM Fell English', Georgia, 'Times New Roman', serif`
 
 export const EMBLEMS: EmblemSpec[] = [
   // ---------- initials ----------
-  { id: 'initial', group: 'initials', svg: '', letter: { family: SERIF, size: 31, y: 31, italic: true } },
-  { id: 'initial-roman', group: 'initials', svg: `<circle ${S} stroke-width="1.1" cx="20" cy="20" r="17.6"/><g ${F}>${ring(4, 15.2, (x, y) => `<circle cx="${n2(x)}" cy="${n2(y)}" r=".9"/>`, -45)}</g>`, letter: { family: `'Cinzel', 'Trajan Pro', Georgia, serif`, size: 23, y: 28.2, weight: 700 } },
-  { id: 'initial-script', group: 'initials', svg: `<path ${S} stroke-width="1" d="M9 35 C14 36.6 26 36.6 31 35 M13 37.4 C17 38.4 23 38.4 27 37.4"/>`, letter: { family: `'Pinyon Script', 'Snell Roundhand', 'Apple Chancery', cursive`, size: 33, y: 30 } },
-  { id: 'initial-black', group: 'initials', svg: '', letter: { family: `'UnifrakturMaguntia', 'Old English Text MT', 'IM Fell English', serif`, size: 31, y: 31 } },
-  { id: 'monogram', group: 'initials', svg: `<g ${F}><path d="M20 3.4 l1.5 2.4 l-1.5 2.4 l-1.5 -2.4 Z"/><circle cx="14.6" cy="6" r=".9"/><circle cx="25.4" cy="6" r=".9"/></g>`, letter: { family: SERIF, size: 27, y: 32, italic: true, mirror: true } },
-  { id: 'initial-wreath', group: 'initials', svg: laurelRing(15.4, 4.6), letter: { family: `'Cinzel', 'Trajan Pro', Georgia, serif`, size: 17, y: 26, weight: 700 } },
+  { id: 'initial', group: 'initials', svg: '', letter: { family: SERIF, size: 31, y: 31, italic: true, face: 'fell', box: [20, 20, 27, 25] } },
+  { id: 'initial-roman', group: 'initials', svg: `<circle ${S} stroke-width="1.1" cx="20" cy="20" r="17.6"/><g ${F}>${ring(4, 15.2, (x, y) => `<circle cx="${n2(x)}" cy="${n2(y)}" r=".9"/>`, -45)}</g>`, letter: { family: `'Cinzel', 'Trajan Pro', Georgia, serif`, size: 23, y: 28.2, weight: 700, face: 'cinzel', box: [20, 20, 22, 17.5] } },
+  { id: 'initial-script', group: 'initials', svg: `<path ${S} stroke-width="1" d="M9 35 C14 36.6 26 36.6 31 35 M13 37.4 C17 38.4 23 38.4 27 37.4"/>`, letter: { family: `'Pinyon Script', 'Snell Roundhand', 'Apple Chancery', cursive`, size: 34, y: 30, face: 'pinyon', box: [20, 18.6, 31, 26], stroke: 0.55 } },
+  { id: 'initial-black', group: 'initials', svg: '', letter: { family: `'UnifrakturMaguntia', 'Old English Text MT', 'IM Fell English', serif`, size: 31, y: 31, face: 'fraktur', box: [20, 20, 27, 26] } },
+  { id: 'monogram', group: 'initials', svg: `<g ${F}><path d="M20 3.4 l1.5 2.4 l-1.5 2.4 l-1.5 -2.4 Z"/><circle cx="14.6" cy="6" r=".9"/><circle cx="25.4" cy="6" r=".9"/></g>`, letter: { family: SERIF, size: 27, y: 32, italic: true, mirror: true, face: 'fell', box: [20, 22, 31, 23] } },
+  { id: 'initial-wreath', group: 'initials', svg: laurelRing(15.4, 4.6), letter: { family: `'Cinzel', 'Trajan Pro', Georgia, serif`, size: 17, y: 26, weight: 700, face: 'cinzel', box: [20, 20, 16.5, 13.5] } },
 
   // ---------- heraldic and nautical ----------
   {
@@ -262,21 +287,59 @@ export function emblemSpec(id: string): EmblemSpec {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+/** True for the emblems that are drawn from a letter (the six initial styles). */
+export function isLetterEmblem(id: string): boolean {
+  return !!EMBLEMS.find(e => e.id === id)?.letter
+}
+
+/** The capitals a seal can be cut with. */
+export const SEAL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+
 /** First letter of a name, upper case, safe for markup. */
 export function initialOf(initial?: string): string {
   const ch = Array.from((initial ?? '').trim())[0] ?? 'L'
   return esc(ch.toLocaleUpperCase())
 }
 
+/** Up to two letters of a name or letter pair, upper case and unescaped ("gb" gives ['G', 'B']). */
+function lettersOf(initial?: string): string[] {
+  const all = Array.from((initial ?? '').trim().toLocaleUpperCase())
+  // a pair only when it is exactly two capitals (a chosen monogram); otherwise the first letter of the name
+  if (all.length === 2 && all.every(c => SEAL_LETTERS.includes(c))) return all
+  return [all[0] ?? 'L']
+}
+
+interface Placed { ch: string; size: number; x: number; y: number }
+/** Size and anchor that centre the ink of `ch` on (cx, cy) and keep it inside w x h; null for anything but A to Z. */
+function place(l: LetterSpec, ch: string, cx: number, cy: number, w: number, h: number, max = l.size): Placed | null {
+  const m = METRICS[l.face][ch.length === 1 ? ch.charCodeAt(0) - 65 : -1]
+  if (!m) return null
+  const [left, right, asc, desc] = m
+  const size = Math.min(max, w / (left + right), h / (asc + desc))
+  return { ch, size, x: cx + ((left - right) / 2) * size, y: cy + ((asc - desc) / 2) * size }
+}
+
 /** Inner SVG markup (40 x 40 box, currentColor) of an emblem, including the letter for initials. */
 export function emblemMarkup(id: string, initial?: string): string {
   const e = emblemSpec(id)
   if (!e.letter) return e.svg
-  const l = e.letter, ch = initialOf(initial)
-  const attrs = `text-anchor="middle" fill="currentColor" font-family="${l.family.replace(/"/g, `'`)}" font-size="${l.size}"${l.italic ? ' font-style="italic"' : ''}${l.weight ? ` font-weight="${l.weight}"` : ''}`
-  const x = 20 + (l.dx ?? 0)
-  const text = l.mirror
-    ? `<text x="${x + 3.2}" y="${l.y}" ${attrs}>${ch}</text><text x="${x + 3.2}" y="${l.y}" ${attrs} transform="translate(40 0) scale(-1 1)">${ch}</text>`
-    : `<text x="${x}" y="${l.y}" ${attrs}>${ch}</text>`
-  return e.svg + text
+  const l = e.letter
+  const attrs = `text-anchor="middle" fill="currentColor" font-family="${l.family.replace(/"/g, `'`)}"${l.italic ? ' font-style="italic"' : ''}${l.weight ? ` font-weight="${l.weight}"` : ''}${l.stroke ? ` stroke="currentColor" stroke-width="${l.stroke}" stroke-linejoin="round"` : ''}`
+  const text = (p: Placed, extra = '') => `<text x="${n2(p.x)}" y="${n2(p.y)}" font-size="${n2(p.size)}" ${attrs}${extra}>${esc(p.ch)}</text>`
+  const flip = ' transform="translate(40 0) scale(-1 1)"'
+  const [cx, cy, w, h] = l.box
+  const letters = lettersOf(initial)
+  if (l.mirror && letters.length === 2) {
+    // a monogram of two letters: side by side, overlapping a little like an engraved cipher
+    const half = w * 0.56
+    const a = place(l, letters[0], cx - w * 0.23, cy, half, h, l.size * 0.92), b = place(l, letters[1], cx + w * 0.23, cy, half, h, l.size * 0.92)
+    if (a && b) { const size = Math.min(a.size, b.size); return e.svg + text(place(l, letters[0], cx - w * 0.23, cy, half, h, size)!) + text(place(l, letters[1], cx + w * 0.23, cy, half, h, size)!) }
+  }
+  const ch = letters[0]
+  if (l.mirror) {
+    // the letter and its mirror image, their stems crossing in the middle
+    const p = place(l, ch, cx + 3.2, cy, w - 6.4, h) ?? { ch, size: l.size, x: 20 + (l.dx ?? 0) + 3.2, y: l.y }
+    return e.svg + text(p) + text(p, flip)
+  }
+  return e.svg + text(place(l, ch, cx, cy, w, h) ?? { ch, size: l.size, x: 20 + (l.dx ?? 0), y: l.y })
 }

@@ -605,7 +605,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
     let vol = 0
     for (let j = 0; j < DROPS; j++) {
       const b = blobs[j]
-      const g = s < b.t ? -1 : outCubic(clamp01((s - b.t) / 1.0))
+      const g = s < b.t ? -1 : outCubic(clamp01((s - b.t) / 0.5))
       blobR[j] = g < 0 ? 0 : b.rf * (0.34 + 0.66 * g)
       if (g >= 0) vol += 0.35 + 0.65 * g
     }
@@ -883,6 +883,8 @@ export function createSealingScene(input: SceneInput): SealingScene {
     } else if (away <= 0) {
       move(stickTip, heatTip, dripWander(s, vA), toFlap, 0.28)
       stick.quaternion.slerpQuaternions(quatOf(qA, heatAxis), quatOf(qB, dripAxis), toFlap)
+      // hand held: the stick is never quite still, also while it waits for the next drop
+      if (toFlap >= 1) { stickTip.y += 0.007 * Math.sin(wall * 2.1); stickTip.x += 0.005 * Math.sin(wall * 1.5 + 1) }
     } else {
       move(stickTip, dripWander(TL.dripB, vA), STICK_REST_TIP, away, 0.45)
       stick.quaternion.slerpQuaternions(quatOf(qA, dripAxis), quatOf(qB, STICK_REST_AXIS), away)

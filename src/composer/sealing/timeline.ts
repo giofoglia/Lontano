@@ -1,55 +1,84 @@
 // The sealing ceremony as a canonical timeline. `s` is "show time" in seconds: every visual in the
 // 3D scene is a pure function of (s, wall clock, press depth), so the sequence can be paused at the
-// interactive gates, skipped, replayed or seeked without any simulation state.
-
-export const TL = {
-  slipA: 0.35, slipB: 1.75,   // the folded letter slides into the envelope
-  flapA: 1.65, flapB: 2.75,   // the flap closes
-  stickA: 2.55,               // the wax stick is picked up
-  heatA: 3.7, heatB: 6.0,     // gate 1: the tip is held in the flame
-  dripA: 7.05, dripB: 9.95,   // gate 2: the stick drips over the flap point
-  stampA: 9.85,               // the seal is picked up
-  hoverB: 10.95,              // gate 3: the seal hovers, waiting for the press
-  plungeB: 11.17,             // seal fully down (then held for a variable time)
-  liftB: 12.25,               // seal lifted clear
-  coolB: 14.2,                // wax has gone from molten gloss to satin
-  pullA: 12.75, pullB: 14.5,  // the camera pulls back
-  end: 14.8,
-} as const
+// interactive gates, run backwards a little (wax cooling, the seal lifting again), skipped, replayed
+// or seeked without any simulation state.
 
 export const DROPS = 5
 export const DROP_FORM = 0.24
 export const DROP_FALL = 0.26
-export const DROP_PERIOD = (TL.dripB - TL.dripA - 0.28) / DROPS
+/** Show time a landed drop needs to spread before the scene may stand still again. */
+export const DROP_SETTLE = 0.22
+/** One drop every so often; longer than form + fall + settle, so that drops never overlap. */
+export const DROP_PERIOD = 0.74
+
+const SLIP_A = 0.35, SLIP_B = 1.75
+const FLAP_A = SLIP_B + 0.05, FLAP_B = FLAP_A + 1.1
+const STICK_A = FLAP_B - 0.2
+const HEAT_A = STICK_A + 1.15, HEAT_B = HEAT_A + 2.3
+const DRIP_A = HEAT_B + 1.05, DRIP_B = DRIP_A + 0.05 + DROPS * DROP_PERIOD + 0.23
+const HOVER_B = DRIP_B + 1.0, PLUNGE_B = HOVER_B + 0.22
+const LIFT_B = PLUNGE_B + 1.08
+
+export const TL = {
+  slipA: SLIP_A, slipB: SLIP_B,       // gate 1 (a tap): the folded letter slides into the envelope
+  flapA: FLAP_A, flapB: FLAP_B,       // gate 2 (a tap): the flap closes
+  stickA: STICK_A,                    // the wax stick is picked up
+  heatA: HEAT_A, heatB: HEAT_B,       // gate 3 (hold): the tip is held in the flame
+  dripA: DRIP_A, dripB: DRIP_B,       // gate 4 (hold, or a tap per drop): the stick drips over the flap point
+  stampA: DRIP_B - 0.1,               // the seal is picked up
+  hoverB: HOVER_B,                    // gate 5 (press and hold): the seal hovers, waiting for the press
+  plungeB: PLUNGE_B,                  // seal fully down (then held for as long as the user holds)
+  liftB: LIFT_B,                      // seal lifted clear
+  coolB: LIFT_B + 1.95,               // wax has gone from molten gloss to satin
+  pullA: LIFT_B + 0.5, pullB: LIFT_B + 2.25, // the camera pulls back
+  end: LIFT_B + 2.55,
+} as const
+
 export const dropStart = (i: number) => TL.dripA + 0.05 + i * DROP_PERIOD
 export const dropImpact = (i: number) => dropStart(i) + DROP_FORM + DROP_FALL
 
-/** Seconds of doing nothing at a gate before the ceremony carries on by itself. */
-const IDLE_HOLD = 3.2
-const IDLE_PRESS = 4
-const HOLD_MIN = 0.32   // a tap still leaves the seal down this long
+/** How fast the tip cools again (show seconds per second) when the wax is taken out of the flame early. */
+const COOL_RATE = 0.4
+/** The seal comes down (and goes back up) at this fraction of show speed while the user presses. */
+const PLUNGE_RATE = 0.5
 const HOLD_FULL = 1.15  // holding this long gives the deepest impression
-const HOLD_MAX = 1.6
-const HOLD_AUTO = 0.75
+const HOLD_AUTO = 0.75  // autoplay only
+const DWELL = 0.14      // the seal stays down this long after the release, then lifts
+/** A press made this much show time before a gate opens still counts for it. */
+const EARLY = 0.5
+/** Seconds of waiting at a gate before the caption becomes a clearer nudge. */
+const NUDGE_AFTER = 7
 
-export type Phase = 'envelope' | 'heat' | 'drip' | 'press' | 'cool' | 'done'
-export type Gate = 'heat' | 'drip' | 'press' | null
+export type Phase = 'letter' | 'flap' | 'heat' | 'drip' | 'press' | 'cool' | 'done'
+export type Gate = 'letter' | 'flap' | 'heat' | 'drip' | 'press' | null
+
+const GATE_STARTS: [Exclude<Gate, null>, number][] = [['letter', TL.slipA], ['flap', TL.flapA], ['heat', TL.heatA], ['drip', TL.dripA], ['press', TL.hoverB]]
 
 export interface Frame {
   /** show time, 0..TL.end */
   s: number
   /** free running clock for flicker and idle motion */
   wall: number
-  /** depth of the impression, 0.5 (a tap) .. 1 (a long firm press) */
+  /** depth of the impression, 0.5 (a brief press) .. 1 (a long firm press) */
   depth: number
-  /** seconds the seal has been held down so far */
+  /** seconds the seal has been down so far */
   hold: number
 }
 
 export interface UiState {
   phase: Phase
-  /** the gate that is waiting for the user right now, if any */
+  /** the gate that is waiting for the user right now (nothing moves until they act), if any */
   waiting: Gate
+  /** the user is holding, and the hold is driving the current gate */
+  held: boolean
+  /** the gate has been waiting for a while: time for a clearer caption */
+  nudge: boolean
+  /** drops of wax that have landed so far */
+  drops: number
+  /** the last press on the seal was too short to leave an impression */
+  short: boolean
+  /** the seal is down and the impression is as deep as it gets */
+  full: boolean
 }
 
 export interface DirectorCallbacks {
@@ -60,15 +89,33 @@ export interface DirectorCallbacks {
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 
-function midDrop(s: number) {
+/** A drop is forming, falling or still spreading at show time s. */
+function inDrop(s: number) {
   for (let i = 0; i < DROPS; i++) {
     const a = dropStart(i)
-    if (s > a + 0.02 && s < a + DROP_FORM + DROP_FALL + 0.06) return true
+    if (s > a + 0.004 && s < a + DROP_FORM + DROP_FALL + DROP_SETTLE) return true
   }
   return false
 }
+function dropsStarted(s: number) {
+  let n = 0
+  for (let i = 0; i < DROPS; i++) if (s > dropStart(i) + 0.004) n++
+  return n
+}
+function dropsLanded(s: number) {
+  let n = 0
+  for (let i = 0; i < DROPS; i++) if (s >= dropImpact(i)) n++
+  return n
+}
 
-/** Advances show time, holding it at the three interactive gates until the user (or the idle timer) acts. */
+const UI0: UiState = { phase: 'letter', waiting: null, held: false, nudge: false, drops: 0, short: false, full: false }
+export const initialUi = (): UiState => ({ ...UI0 })
+
+/**
+ * Advances show time. In interactive mode (auto = false) it never acts for the user: show time stands
+ * still at each of the five gates for as long as it takes, and only a press made for that gate moves
+ * it on. With auto = true (replays, demos) the whole ceremony plays by itself.
+ */
 export class Director {
   s = 0
   wall = 0
@@ -77,15 +124,24 @@ export class Director {
   holding = false
   frozen = false
   done = false
-  private idle = 0
-  private autoGate = false
-  private gate: Gate = null
-  private pressQueued = false
-  private pressed = false
-  private released = false
-  private ui: UiState = { phase: 'envelope', waiting: null }
-  private progress = -1
   auto: boolean
+  private gate: Gate = null
+  /** the gate the current (or last) press was made for */
+  private pressFor: Gate = null
+  /** a tap that has not been used yet, and the gate it was made for */
+  private tapFor: Gate = null
+  private letterDone = false
+  private flapDone = false
+  /** drops asked for with single taps */
+  private dropsWanted = 0
+  private pressed = false
+  private letGo = false
+  private dwell = 0
+  private released = false
+  private short = false
+  private waited = 0
+  private ui: UiState = initialUi()
+  private progress = -1
   private cb: DirectorCallbacks
 
   constructor(auto: boolean, cb: DirectorCallbacks) {
@@ -95,19 +151,41 @@ export class Director {
 
   frame(): Frame { return { s: this.s, wall: this.wall, depth: this.depth, hold: this.hold } }
 
-  /** pointer or key went down */
-  press() {
-    this.holding = true
-    this.idle = 0
-    if (this.s >= TL.dripB && !this.pressed) this.pressQueued = true
+  /** The gate a press at show time s is meant for: the open one, or the next if it is about to open. */
+  private gateFor(s: number): Gate {
+    const open = this.gateAt(s)
+    if (open) return open
+    for (const [g, at] of GATE_STARTS) if (s < at) return at - s <= EARLY ? g : null
+    return null
   }
-  release() { this.holding = false }
+
+  /** pointer or key went down (callers must not forward key repeats) */
+  press() {
+    if (this.holding || this.done || this.frozen) return
+    this.holding = true
+    const g = this.gateFor(this.s)
+    this.pressFor = g
+    this.tapFor = g
+    this.waited = 0
+    this.short = false
+    if (g === 'drip') this.dropsWanted = Math.min(DROPS, Math.max(this.dropsWanted, dropsStarted(this.s)) + 1)
+  }
+
+  /** pointer or key went up (or the hold was lost: blur, cancelled touch) */
+  release() {
+    if (!this.holding) return
+    this.holding = false
+    // let go before the die touched down: it lifts again and nothing is pressed
+    if (!this.auto && this.gate === 'press' && !this.pressed && this.pressFor === 'press' && this.s > TL.hoverB + 0.004) this.short = true
+  }
 
   restart(auto = this.auto) {
     this.auto = auto
     this.s = 0; this.hold = 0; this.depth = 0.85
-    this.idle = 0; this.autoGate = false; this.gate = null
-    this.pressQueued = false; this.pressed = false; this.released = false
+    this.gate = null; this.pressFor = null; this.tapFor = null
+    this.letterDone = false; this.flapDone = false; this.dropsWanted = 0
+    this.pressed = false; this.letGo = false; this.dwell = 0; this.released = false
+    this.short = false; this.waited = 0
     this.frozen = false; this.done = false; this.holding = false
     this.emit()
   }
@@ -116,15 +194,22 @@ export class Director {
   seek(s: number, depth = 0.85, run = false) {
     this.s = Math.max(0, Math.min(TL.end, s))
     this.depth = depth
-    this.pressed = this.s > TL.hoverB
+    this.letterDone = this.s > TL.slipA
+    this.flapDone = this.s > TL.flapA
+    this.dropsWanted = dropsStarted(this.s)
+    this.pressed = this.s >= TL.plungeB
     this.released = this.s > TL.plungeB
+    this.letGo = this.released
+    this.dwell = 0
     this.hold = this.released ? HOLD_AUTO : 0
+    this.short = false
+    this.holding = false; this.pressFor = null; this.tapFor = null
     this.frozen = !run
     this.done = false
     this.emit()
   }
 
-  /** Jump straight to the sealed result. */
+  /** Jump straight to the sealed result (the Skip button: an explicit choice of the user). */
   finish() {
     if (this.done) return
     this.seek(TL.end, this.pressed ? this.depth : 0.85, true)
@@ -134,54 +219,75 @@ export class Director {
   }
 
   private gateAt(s: number): Gate {
+    if (!this.letterDone) return s >= TL.slipA ? 'letter' : null
+    if (!this.flapDone) return s >= TL.flapA ? 'flap' : null
     if (s >= TL.heatA && s < TL.heatB) return 'heat'
     if (s >= TL.dripA && s < TL.dripB) return 'drip'
     if (s >= TL.hoverB && !this.released) return 'press'
     return null
   }
 
-  private driven(dt: number) {
-    if (this.auto || this.autoGate) return true
-    if (this.holding) { this.idle = 0; return true }
-    this.idle += dt
-    if (this.idle >= IDLE_HOLD) this.autoGate = true
-    return this.autoGate
-  }
-
   step(dt: number) {
     this.wall += dt
     if (this.frozen || this.done) return
     const s = this.s
+    const auto = this.auto
     const gate = this.gateAt(s)
-    if (gate !== this.gate) { this.gate = gate; this.idle = 0; this.autoGate = false }
-    let adv = dt
+    if (gate !== this.gate) { this.gate = gate; this.waited = 0 }
+    /** the user is holding, with a press that was made for this gate */
+    const mine = !auto && gate !== null && this.holding && this.pressFor === gate
+    let ns = s + dt
     let waiting: Gate = null
-    if (gate === 'heat') {
-      if (!this.driven(dt)) { adv = 0; waiting = 'heat' }
+
+    if (gate === 'letter' || gate === 'flap') {
+      if (auto || this.tapFor === gate) {
+        this.tapFor = null
+        if (gate === 'letter') this.letterDone = true; else this.flapDone = true
+      } else { ns = s; waiting = gate }
+    } else if (gate === 'heat') {
+      if (!auto && !mine) {
+        // out of the flame the tip slowly cools again
+        ns = Math.max(TL.heatA, s - dt * COOL_RATE)
+        waiting = 'heat'
+      }
     } else if (gate === 'drip') {
-      if (!this.driven(dt) && !midDrop(s)) { adv = 0; waiting = 'drip' }
+      // a drop that has started always finishes; a new one only starts for a hold or a tap
+      const more = dropsStarted(s) < DROPS
+      if (!auto && more && !mine && !inDrop(s) && dropsStarted(s) >= this.dropsWanted) { ns = s; waiting = 'drip' }
     } else if (gate === 'press') {
       if (!this.pressed) {
-        if (this.auto || this.autoGate || this.pressQueued) {
-          this.pressed = true; this.hold = 0; this.depth = 0.5
+        if (auto || mine) {
+          ns = s + dt * (auto ? 1 : PLUNGE_RATE)
+          if (ns >= TL.plungeB) { ns = TL.plungeB; this.pressed = true; this.hold = 0; this.depth = 0.5; this.letGo = false; this.dwell = 0 }
         } else {
-          this.idle += dt
-          if (this.idle >= IDLE_PRESS) this.autoGate = true
-          adv = 0; waiting = 'press'
+          // not pressed (or let go too early): the seal goes back up and waits
+          ns = Math.max(TL.hoverB, s - dt * PLUNGE_RATE)
+          waiting = 'press'
         }
-      } else if (s >= TL.plungeB) {
+      } else {
         this.hold += dt
-        this.depth = 0.5 + 0.5 * clamp01(this.hold / HOLD_FULL)
-        const byItself = this.auto || this.autoGate
-        if ((byItself && this.hold >= HOLD_AUTO) || (!byItself && !this.holding && this.hold >= HOLD_MIN) || this.hold >= HOLD_MAX) this.released = true
-        else adv = 0
+        ns = s
+        if (auto) {
+          this.depth = 0.5 + 0.5 * clamp01(this.hold / HOLD_FULL)
+          if (this.hold >= HOLD_AUTO) { this.released = true; ns = s + dt }
+        } else if (mine && !this.letGo) {
+          this.depth = 0.5 + 0.5 * clamp01(this.hold / HOLD_FULL)
+        } else {
+          this.letGo = true
+          this.dwell += dt
+          if (this.dwell >= DWELL) { this.released = true; ns = s + dt }
+        }
       }
     }
-    let ns = s + adv
-    if (!this.pressed && ns > TL.hoverB) ns = TL.hoverB
+    // never run past a gate that has not been passed
+    if (!this.letterDone && ns > TL.slipA) ns = TL.slipA
+    if (this.letterDone && !this.flapDone && ns > TL.flapA) ns = TL.flapA
+    if (!this.pressed && ns > TL.hoverB && s <= TL.hoverB && !(auto || mine)) ns = TL.hoverB
+    if (!this.pressed && ns > TL.plungeB) ns = TL.plungeB
     if (this.pressed && !this.released && ns > TL.plungeB) ns = TL.plungeB
     this.s = ns
-    this.emit(waiting)
+    if (waiting) this.waited += dt; else this.waited = 0
+    this.emit(waiting, mine)
     if (ns >= TL.end) {
       this.s = TL.end
       this.done = true
@@ -190,22 +296,28 @@ export class Director {
     }
   }
 
-  private emit(waiting: Gate = null) {
+  private emit(waiting: Gate = null, held = false) {
     const s = this.s
     const phase: Phase = this.done || s >= TL.end ? 'done'
-      : s < TL.stickA + 0.5 ? 'envelope'
+      : s < TL.flapA ? 'letter'
+      : s < TL.stickA + 0.5 ? 'flap'
       : s < TL.heatB ? 'heat'
       : s < TL.dripB ? 'drip'
       : !this.released ? 'press'
       : 'cool'
-    if (phase !== this.ui.phase || waiting !== this.ui.waiting) {
-      this.ui = { phase, waiting }
+    const nudge = waiting !== null && this.waited >= NUDGE_AFTER
+    const drops = dropsLanded(s)
+    const short = phase === 'press' && this.short
+    const full = phase === 'press' && this.pressed && !this.letGo && this.depth >= 0.999
+    const u = this.ui
+    if (phase !== u.phase || waiting !== u.waiting || held !== u.held || nudge !== u.nudge || drops !== u.drops || short !== u.short || full !== u.full) {
+      this.ui = { phase, waiting, held, nudge, drops, short, full }
       this.cb.onUi(this.ui)
     }
     const p = phase === 'heat' ? clamp01((s - TL.heatA) / (TL.heatB - TL.heatA))
-      : phase === 'drip' ? clamp01((s - TL.dripA) / (TL.dripB - TL.dripA))
-      : phase === 'press' ? (this.pressed ? clamp01(0.08 + this.hold / HOLD_FULL) : 0)
-      : phase === 'envelope' ? 0 : 1
+      : phase === 'drip' ? clamp01((s - dropStart(0)) / (dropImpact(DROPS - 1) - dropStart(0)))
+      : phase === 'press' ? (this.pressed ? clamp01(0.12 + 0.88 * (this.depth - 0.5) * 2) : 0.12 * clamp01((s - TL.hoverB) / (TL.plungeB - TL.hoverB)))
+      : phase === 'letter' || phase === 'flap' ? 0 : 1
     if (Math.abs(p - this.progress) > 0.004) { this.progress = p; this.cb.onProgress(p) }
   }
 }

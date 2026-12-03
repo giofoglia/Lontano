@@ -22,10 +22,12 @@
 
 .seal3d-action {
   position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit;
-  background: transparent; color: inherit; cursor: default; touch-action: pan-y;
+  background: transparent; color: inherit; cursor: default; touch-action: none; user-select: none; -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
 }
-.seal3d[data-waiting] .seal3d-action { cursor: pointer; }
+.seal3d[data-waiting] .seal3d-action, .seal3d[data-held] .seal3d-action { cursor: pointer; }
+/* once sealed nothing is held any more: the page may scroll under the finger again */
+.seal3d[data-sealed] .seal3d-action { touch-action: pan-y; }
 .seal3d-action:focus { outline: none; }
 .seal3d-action:focus-visible { outline: 2px solid #d9b566; outline-offset: -7px; }
 
@@ -43,15 +45,19 @@
   margin: .22rem 0 0; min-height: 1.1em; font-family: var(--font-type, monospace); font-size: .68rem; line-height: 1.1; letter-spacing: .1em; text-transform: uppercase;
   color: #d9b566; text-shadow: 0 1px 2px #000; opacity: 0; transition: opacity .35s;
 }
-.seal3d[data-waiting] .seal3d-hint { opacity: 1; }
+.seal3d[data-hint] .seal3d-hint { opacity: 1; }
+.seal3d[data-nudge] .seal3d-hint { animation: seal3d-breathe 1.5s ease-in-out infinite; }
 .seal3d[data-mode='loading'] .seal3d-caption { animation: seal3d-breathe 1.6s ease-in-out infinite; }
 
-.seal3d-ring { flex: none; width: 46px; height: 46px; margin-left: -6px; opacity: 0; transform: scale(.6); transition: opacity .4s, transform .4s cubic-bezier(.2,.8,.3,1.2); filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+.seal3d-ring { flex: none; width: 56px; height: 56px; margin-left: -6px; opacity: 0; transform: scale(.6); transition: opacity .4s, transform .4s cubic-bezier(.2,.8,.3,1.2); filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
 .seal3d-ring[data-on] { opacity: 1; transform: none; }
 .seal3d-ring-track { fill: rgba(12,7,4,.5); stroke: rgba(243,227,194,.28); stroke-width: 2.4; }
 .seal3d-ring-fill { fill: none; stroke: #f0c86c; stroke-width: 3.2; stroke-linecap: round; }
 .seal3d-ring-dot { fill: #f0c86c; opacity: .9; transform-origin: 22px 22px; }
 .seal3d[data-waiting] .seal3d-ring-dot { animation: seal3d-pulse 1.25s ease-in-out infinite; }
+.seal3d[data-waiting] .seal3d-ring-track { animation: seal3d-halo 1.25s ease-in-out infinite; }
+.seal3d[data-nudge] .seal3d-ring { animation: seal3d-beckon 1.25s ease-in-out infinite; }
+.seal3d[data-held] .seal3d-ring-dot { transform: scale(1.35); opacity: 1; }
 .seal3d[data-phase='press'] .seal3d-ring-fill { stroke: #f39a5a; }
 
 .seal3d-skip {
@@ -63,6 +69,8 @@
 .seal3d-skip:focus-visible { outline: 2px solid #d9b566; outline-offset: 2px; }
 
 @keyframes seal3d-breathe { 50% { opacity: .55; } }
+@keyframes seal3d-halo { 50% { stroke: rgba(240,200,108,.85); } }
+@keyframes seal3d-beckon { 50% { transform: scale(1.14); } }
 @keyframes seal3d-pulse { 0%, 100% { transform: scale(.75); opacity: .65; } 50% { transform: scale(1.2); opacity: 1; } }
 
 /* ---------- flat fallback (no WebGL, or reduced motion) ---------- */
@@ -73,7 +81,7 @@
     radial-gradient(ellipse 120% 100% at 50% 50%, transparent 45%, rgba(5,2,1,.75) 100%),
     repeating-linear-gradient(1deg, rgba(0,0,0,.1) 0 2px, transparent 2px 9px, rgba(255,220,170,.03) 9px 11px, transparent 11px 23px);
 }
-.seal3d-flat { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; padding: 3.2rem 1rem 1.1rem; }
+.seal3d-flat { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; align-items: center; padding: 3.2rem 1rem 1.1rem; }
 .seal3d-flat-glow {
   position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
   background: radial-gradient(ellipse 55% 50% at 24% 28%, rgba(255,190,110,.2), transparent 70%);
@@ -82,6 +90,15 @@
 .seal3d-flat-env { position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; filter: drop-shadow(0 10px 16px rgba(0,0,0,.5)); animation: seal3d-rise .7s ease-out both; }
 .seal3d-flat-env .lc-env-svg { display: block; width: min(82%, 430px); height: 100%; overflow: visible; }
 .seal3d-flat-caption { position: relative; text-align: center; min-height: 1.4em; padding-top: .6rem; }
+.seal3d-flat-act { position: relative; display: grid; place-items: center; min-height: 52px; margin-top: .5rem; }
+.seal3d-flat-btn {
+  min-height: 46px; min-width: min(100%, 230px); padding: .5rem 1.4rem; cursor: pointer; touch-action: manipulation;
+  font-family: var(--font-type, monospace); font-size: .8rem; letter-spacing: .1em; text-transform: uppercase;
+  color: #2a1608; background: linear-gradient(#f3d58c, #d9b566); border: 1px solid #7a5a20; border-radius: 24px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.5); animation: seal3d-beckon 1.6s ease-in-out infinite;
+}
+.seal3d-flat-btn:hover { filter: brightness(1.06); }
+.seal3d-flat-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .seal3d-flat[data-stage='4'] .lc-envb[data-seal='pressed'] .lc-seal-anim { animation: seal3d-stamp .6s cubic-bezier(.2,.9,.3,1.2) both; }
 @keyframes seal3d-stamp { 0% { transform: scale(2.2); opacity: 0; } 55% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes seal3d-candle { 0%, 100% { opacity: .75; } 23% { opacity: 1; } 41% { opacity: .82; } 58% { opacity: .96; } 77% { opacity: .7; } }
