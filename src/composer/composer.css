@@ -95,7 +95,7 @@
   .lc-tray-count { display: none; }
 }
 @media (min-width: 1200px) {
-  .lc-desk { grid-template-columns: 124px minmax(0, 1fr) 340px; gap: 1.6rem; }
+  .lc-desk { grid-template-columns: minmax(0, 1fr) 340px; gap: 1.6rem; }
 }
 
 /* envelopes lying on the pad */
@@ -370,3 +370,9 @@ textarea.lc-ink-input::placeholder { color: currentColor; opacity: .38; }
   .lc-foot .lc-back { min-height: 48px; font-size: .95rem; padding: .45rem .8rem; }
   .lc-where { grid-template-columns: auto auto; align-items: center; justify-content: center; gap: .6rem; font-size: .68rem; }
 }
+
+/* the sample passage on a blank sheet (Paper, Hand, Ink): a preview of the hand, never saved */
+.lc-sample { pointer-events: none; user-select: none; opacity: .9; }
+/* Clean the paper: one tap wipes every pen stroke */
+.lc-clean { min-height: 40px; padding: .35rem .8rem; gap: .35rem; font-size: .74rem; }
+.lc-optional .lc-clean { margin-top: .6rem; grid-column: 1 / -1; justify-self: start; }

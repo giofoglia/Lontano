@@ -116,6 +116,13 @@ function drawLeather(): HTMLCanvasElement {
   return c
 }
 
+let canvases: { wood: HTMLCanvasElement; leather: HTMLCanvasElement } | null = null
+/** The two surfaces as canvases, drawn once per session (also used by the 3D room). */
+export function deskCanvases(): { wood: HTMLCanvasElement; leather: HTMLCanvasElement } {
+  if (!canvases) canvases = { wood: drawWood(), leather: drawLeather() }
+  return canvases
+}
+
 export interface DeskTextures { wood: string; leather: string }
 let cache: Promise<DeskTextures> | null = null
 let ready: DeskTextures | null = null
@@ -125,8 +132,9 @@ export function deskTextures(): Promise<DeskTextures> {
     cache = new Promise<DeskTextures>(resolve => {
       const run = async () => {
         try {
-          const wood = await toUrl(drawWood(), 'image/jpeg', 0.86)
-          const leather = await toUrl(drawLeather(), 'image/png', 1)
+          const c = deskCanvases()
+          const wood = await toUrl(c.wood, 'image/jpeg', 0.86)
+          const leather = await toUrl(c.leather, 'image/png', 1)
           ready = { wood, leather }
         } catch { ready = { wood: '', leather: '' } }
         resolve(ready!)

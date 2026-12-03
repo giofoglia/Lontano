@@ -1,0 +1,74 @@
+/* ===================== Lontano: the candlelit room behind the composer ===================== */
+/* The room is a three.js canvas held in view (sticky) behind the composer. The composer floats on it:
+   the real sheet lies where the 3D sheet lay, the cards and the bar are dark glass in the candlelight. */
+
+.rm-root { --rm-flame: 1; --rm-cx: -120px; --rm-cy: -80px; background: #050302; isolation: isolate; }
+:where(.rm-root > :not(.rm-host)) { position: relative; z-index: 1; }
+.rm-root > :not(.rm-host) { transition: opacity .9s ease; }
+.rm-root[data-room='intro'] > :not(.rm-host) { opacity: 0; pointer-events: none; }
+
+.rm-host { position: absolute; inset: 0; z-index: 0; }
+.rm-view { position: sticky; top: 0; height: 100vh; height: 100dvh; width: 100%; overflow: hidden; }
+.rm-host .rm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s ease; }
+.rm-host.is-on .rm-canvas { opacity: 1; }
+.rm-host.is-paused .rm-canvas { opacity: 0; transition-duration: .5s; }
+.rm-skip { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: center; padding: 0 1rem calc(2.2rem + env(safe-area-inset-bottom, 0px));
+  border: 0; margin: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rm-skip-hint { font-family: var(--font-type); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: rgba(236,217,177,.72);
+  text-shadow: 0 1px 3px #000; opacity: 0; animation: rm-hint 1s ease 1.2s forwards; }
+.rm-skip:focus-visible .rm-skip-hint { outline: 1px solid rgba(217,181,102,.8); outline-offset: 6px; }
+@keyframes rm-hint { to { opacity: 1; } }
+
+/* ---------- the composer on the room: no wood, no shelf, no leather pad (the scene has them) ---------- */
+.rm-root .dk-pad { background: none; box-shadow: none; }
+.rm-root .dk-pad::before, .rm-root .dk-pad::after { display: none; }
+.rm-root .lc-head-title h2, .rm-root .lc-head-title p { text-shadow: 0 1px 2px #000, 0 0 14px rgba(0,0,0,.9); }
+
+/* the real sheet: lifted a hair off the leather, lit by the same flame (a cheap overlay driven by --rm-flame) */
+.rm-root .lc-desk-sheet { box-shadow: 0 1px 2px rgba(0,0,0,.45), 4px 10px 18px rgba(0,0,0,.5); }
+.rm-root .lc-desk-sheet::after, .rm-root .lc-envfig > .lc-env::after { content: ''; position: absolute; inset: 0; z-index: 30; pointer-events: none; mix-blend-mode: multiply;
+  background: radial-gradient(circle at var(--rm-cx) var(--rm-cy), #ffefd6 0, #f4d0a2 34%, #c08a5c 95%, #8e6040 130%);
+  opacity: calc(.4 + (1.08 - var(--rm-flame)) * 1.5); }
+.rm-root .lc-envfig > .lc-env { position: relative; }
+.rm-root[data-lit='false'] .lc-desk-sheet::after, .rm-root[data-lit='false'] .lc-envfig > .lc-env::after {
+  background: linear-gradient(160deg, #9aa8c4, #56607a 70%, #2e3446); opacity: .92; }
+.rm-root[data-lit='false'] .lc-desk-sheet::after { transition: opacity .6s; }
+
+/* ---------- dark glass: the card of choices and the bar of Back and Next ---------- */
+.rm-root .lc-panel, .rm-root .lc-foot, .rm-root .lc-tray {
+  --ink: #f2e5c9; --ink-soft: #cdb894; --line: rgba(217,181,102,.42);
+  --paper-light: rgba(255,236,200,.1); --paper-dark: rgba(255,236,200,.03); --navy: #e9cf8e; --wax: #ff9a86;
+  color: var(--ink);
+  background: linear-gradient(rgba(255,214,150,.07), rgba(255,214,150,0) 40%), rgba(18,11,7,.62);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+  border: 1px solid rgba(217,181,102,.22);
+  box-shadow: inset 0 1px 0 rgba(255,220,160,.1), 0 10px 30px rgba(0,0,0,.55); }
+.rm-root .lc-foot { border-width: 1px 0 0; }
+.rm-root .lc-panel .lc-swatch:hover:not(:disabled) { background: rgba(255,236,200,.08); }
+.rm-root .lc-panel .lc-swatch.is-selected { background: rgba(255,236,200,.12); border-color: #d9b566; box-shadow: 0 0 0 1px #d9b566, 0 0 14px rgba(255,190,100,.18); }
+.rm-root .lc-panel .lc-btn.is-quiet, .rm-root .lc-tray .lc-btn.is-quiet { background: rgba(255,236,200,.1); color: var(--ink); border-color: var(--line); box-shadow: none; }
+.rm-root .lc-seg button[aria-pressed='true'] { color: #2e2118; }
+.rm-root .lc-panel .lc-iconbtn { background: rgba(255,236,200,.1); color: #ffb3a3; border-color: var(--line); }
+.rm-root .lc-panel input[type='range'] { accent-color: #d9b566; }
+.rm-root .lc-panel .lc-drawer-body { background: rgba(255,236,200,.05); }
+.rm-root .lc-panel .lc-fontcard { background: rgba(255,236,200,.06); border-color: rgba(217,181,102,.2); }
+.rm-root .lc-panel .lc-more:not(.is-open) { background: rgba(255,236,200,.08); color: #ecd9b1; border-color: rgba(217,181,102,.4); }
+.rm-root .lc-panel .lc-more:not(.is-open):hover { background: rgba(255,236,200,.14); }
+
+@media (min-width: 900px) {
+  .rm-root .lc-desk { grid-template-columns: minmax(0, 1fr) 360px; }
+  .rm-root .lc-desk { padding-top: 3.4rem; }
+  /* the sheet a little right of centre: the candle keeps its corner of the view */
+  .rm-root .lc-desk-main { padding-left: clamp(0px, 14vw - 20px, 200px); }
+  .rm-root .lc-desk-sheet, .rm-root .lc-desk-under, .rm-root .lc-desk-note, .rm-root .lc-desk-atts { max-width: 540px; }
+  /* before writing, the sheet is a preview: smaller, more of the desk in view; at the Write step the writer leans in */
+  .rm-root:not([data-step='write']) .lc-desk-sheet { max-width: min(540px, calc((100vh - 300px) / 1.4)); }
+  .rm-root .lc-panel { max-height: calc(100vh - var(--lc-foot, 80px) - 40px); }
+}
+@media (max-width: 899px) {
+  .rm-root .lc-panel { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); background: rgba(16,10,6,.74); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rm-root > :not(.rm-host), .rm-host .rm-canvas { transition: none; }
+  .rm-skip-hint { animation: none; opacity: 1; }
+}

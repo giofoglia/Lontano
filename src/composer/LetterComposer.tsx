@@ -25,6 +25,7 @@ import type { ToolId } from './pens'
 import { DeskShelf, STEPS } from './desk/Desk'
 import type { StepId } from './desk/Desk'
 import { useDeskTextures } from './desk/textures'
+import { Room, canUseRoom } from './room/Room'
 
 export const MAX_ATTACHMENTS = 4
 const FONT_MIN = 18, FONT_MAX = 36
@@ -141,6 +142,8 @@ const Icon = {
 // ---------- the sheet being written ----------
 interface SheetProps {
   design: LetterDesign
+  /** show a sample passage in the chosen hand (never saved): the sheet is still blank */
+  sample?: boolean
   update: (fn: (d: LetterDesign) => LetterDesign) => void
   drawing: boolean
   tool: ToolId | 'eraser'
@@ -151,8 +154,9 @@ interface SheetProps {
   recipient: User | null
 }
 
-function DeskSheet({ design, update, drawing, tool, size, extraH, drawRef, onDrawState, recipient }: SheetProps) {
+function DeskSheet({ design, update, drawing, tool, size, extraH, drawRef, onDrawState, recipient, sample }: SheetProps) {
   const t = useT()
+  const sampleText = sample ? t('composer.sample.text') : ''
   const m = useTextMetrics(design)
   const mirror = useRef<HTMLDivElement>(null)
   const [textH, setTextH] = useState(0)
@@ -175,13 +179,14 @@ function DeskSheet({ design, update, drawing, tool, size, extraH, drawRef, onDra
   return (
     <SheetStage height={height} className={drawing ? 'is-drawing' : ''}>
       <PaperSheet paper={m.paper} height={height} lh={m.lh} baseY={m.baseY}>
-        <div ref={mirror} className="lc-ink-text lc-mirror" aria-hidden="true" style={m.textStyle}>{design.text}{'​'}</div>
+        <div ref={mirror} className="lc-ink-text lc-mirror" aria-hidden="true" style={m.textStyle}>{sampleText || design.text}{'​'}</div>
+        {sample && <div className="lc-ink-text lc-sample" aria-hidden="true" style={m.textStyle}>{sampleText}</div>}
         <textarea
           className="lc-ink-text lc-ink-input"
           style={{ ...m.textStyle, height: height - m.top - 20 }}
           value={design.text}
           onChange={e => { const text = e.target.value; update(d => ({ ...d, text })) }}
-          placeholder={t('composer.write.placeholder', { name: recipient?.name.split(' ')[0] ?? '…' })}
+          placeholder={sample ? '' : t('composer.write.placeholder', { name: recipient?.name.split(' ')[0] ?? '…' })}
           aria-label={t('composer.write.textLabel')}
           spellCheck={false} autoCapitalize="sentences" tabIndex={drawing ? -1 : 0}
         />
@@ -236,6 +241,10 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const [lit, setLitState] = useState(() => store.get<boolean>(LIT_KEY) ?? true)
   const setLit = (v: boolean) => { setLitState(v); store.set(LIT_KEY, v) }
   const tex = useDeskTextures()
+  // the backdrop: the candlelit 3D room when it can run, else the CSS desk; 'intro' while the camera sits down
+  const [room, setRoom] = useState<'css' | 'intro' | 'live'>(() => (canUseRoom() ? 'intro' : 'css'))
+  const onSeated = useCallback(() => setRoom(r => (r === 'intro' ? 'live' : r)), [])
+  const onRoomFail = useCallback(() => setRoom('css'), [])
   const drawRef = useRef<DrawingHandle | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
@@ -248,6 +257,10 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   // the last step: true once the sealing ceremony has run and the wax has set
   const [sealed, setSealed] = useState(false)
   const onSealed = useCallback(() => setSealed(true), [])
+  // "Clean the paper": every pen stroke gone in one tap, and one tap to bring them back
+  const [cleaned, setCleaned] = useState(false)
+  const cleanTimer = useRef(0)
+  useEffect(() => () => clearTimeout(cleanTimer.current), [])
 
   // the bar of Back and Next: its height keeps the phone's sheet of choices just above it
   useLayoutEffect(() => {
@@ -356,6 +369,17 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const onSheet = step <= STEPS.indexOf('enclose')
   const drawing = id === 'write' && mode === 'draw'
   const optional = id === 'enclose'
+  const cleanPaper = () => {
+    drawRef.current?.clear()
+    setCleaned(true)
+    clearTimeout(cleanTimer.current)
+    cleanTimer.current = window.setTimeout(() => setCleaned(false), 8000)
+  }
+  useEffect(() => { if (!drawState.empty) setCleaned(false) }, [drawState.empty])
+  const undoClean = () => { drawRef.current?.undo(); setCleaned(false); clearTimeout(cleanTimer.current) }
+  const cleanButton = cleaned
+    ? <button type="button" className="lc-btn is-quiet lc-clean" onClick={undoClean}>{t('composer.clean.undo')}</button>
+    : (drawing || !drawState.empty) && <button type="button" className="lc-btn is-quiet lc-clean" disabled={drawState.empty} onClick={cleanPaper}>{Icon.clear}<span>{t('composer.clean')}</span></button>
 
   // ---------- the choices of each step ----------
   const paperSwatch = (p: typeof PAPERS[number]) => (
@@ -468,6 +492,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
             <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
             <button type="button" aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>{Icon.pen}<span>{t('composer.mode.draw')}</span></button>
           </div>
+          {!drawing && cleanButton}
         </div>
       </>
     ),
@@ -587,13 +612,14 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
             size={pen.size} onSize={pen.setSize} inkColor={design.inkColor}
             canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
             onUndo={() => drawRef.current?.undo()} onRedo={() => drawRef.current?.redo()} onClear={() => drawRef.current?.clear()} />
+          {cleanButton}
           <button type="button" className="lc-btn is-quiet lc-tray-done" onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
         </div>
       )}
       {drawing && <p className="lc-desk-note">{t('composer.draw.hint')}</p>}
       <div className="dk-pad">
         <div className="lc-desk-sheet">
-          <DeskSheet design={design} update={update} drawing={drawing} tool={tool} size={pen.size} extraH={extraH} drawRef={drawRef} onDrawState={setDrawState} recipient={recipient} />
+          <DeskSheet sample={(id === 'paper' || id === 'hand' || id === 'ink') && !design.text.trim()} design={design} update={update} drawing={drawing} tool={tool} size={pen.size} extraH={extraH} drawRef={drawRef} onDrawState={setDrawState} recipient={recipient} />
         </div>
         {atts.length > 0 && (id === 'enclose' || id === 'write') && (
           <ul className="lc-desk-atts" aria-label={t('composer.att.title')}>
@@ -634,8 +660,11 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const next = step < LAST ? STEPS[step + 1] : null
 
   return (
-    <div className="lc-composer dk-root" data-step={id} data-lit={lit ? 'true' : 'false'} ref={topRef} style={tex}>
-      <div className="dk-light" aria-hidden="true" />
+    <div className={'lc-composer ' + (room === 'css' ? 'dk-root' : 'rm-root')} data-step={id} data-lit={lit ? 'true' : 'false'} data-room={room} ref={topRef} style={tex}>
+      {room === 'css'
+        ? <div className="dk-light" aria-hidden="true" />
+        : <Room rootRef={topRef} lit={lit} onLit={setLit} paperColor={m.paper.color} envelopeColor={design.envelope.color} waxColor={design.envelope.sealColor}
+            paused={id === 'post'} onSeated={onSeated} onFail={onRoomFail} />}
       <header className="lc-head">
         <div className="lc-head-title">
           <h2>{recipient ? t('composer.title.to', { name: recipient.name }) : t('composer.title')}</h2>
@@ -644,8 +673,8 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         <button type="button" className="lc-btn is-ghost lc-cancel" onClick={onCancel}>{t('composer.cancel')}</button>
       </header>
 
-      <DeskShelf step={id} lit={lit} onLit={setLit} inkColor={design.inkColor} paperColor={m.paper.color} envelopeColor={design.envelope.color}
-        waxColor={design.envelope.sealColor} fontFamily={m.family} enclosed={atts.length} />
+      {room === 'css' && <DeskShelf step={id} lit={lit} onLit={setLit} inkColor={design.inkColor} paperColor={m.paper.color} envelopeColor={design.envelope.color}
+        waxColor={design.envelope.sealColor} fontFamily={m.family} enclosed={atts.length} />}
 
       <div className="lc-desk">
         {onSheet ? sheet : id === 'post' ? post : envelopes}
