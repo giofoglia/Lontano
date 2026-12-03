@@ -49,7 +49,8 @@ function Inst({ id, label, tag, current, pressed, onClick, children, anim }: {
 function Watch() {
   const t = useT()
   const lang = useLang()
-  const now = useNow()
+  const [still] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const now = useNow(still ? 15000 : 1000)
   const [long, setLong] = useState(false)
   const timer = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -72,10 +73,19 @@ export function DeskShelf(p: DeskShelfProps) {
   const t = useT()
   const [sand, setSand] = useState(0)
   const go = (s: StepId, opts?: { draw?: boolean }) => () => p.onGo(s, opts)
+  const row = useRef<HTMLUListElement>(null)
+  // on a phone the shelf is a scrolling tray: keep the instrument of the current step in sight
+  useEffect(() => {
+    const r = row.current
+    const el = r?.querySelector<HTMLElement>('.dk-inst.is-current')
+    if (!r || !el || r.scrollWidth <= r.clientWidth) return
+    const a = el.getBoundingClientRect(), b = r.getBoundingClientRect()
+    if (a.left < b.left || a.right > b.right) r.scrollTo({ left: r.scrollLeft + a.left - b.left - (b.width - a.width) / 2 })
+  }, [p.step])
   return (
     <nav className="dk-shelf" aria-label={t('composer.desk.shelf')}>
       <DeskDefs />
-      <ul className="dk-row">
+      <ul className="dk-row" ref={row}>
         <Inst id="candle" label={t(p.lit ? 'composer.desk.candle.snuff' : 'composer.desk.candle.light')} tag={t('composer.desk.candle')} pressed={p.lit} onClick={() => p.onLit(!p.lit)}><CandleArt lit={p.lit} /></Inst>
         <Inst id="paper" label={t('composer.desk.paper')} tag={t('composer.step.paper')} current={p.step === 'paper'} onClick={go('paper')}><PaperStackArt color={p.paperColor} /></Inst>
         <Inst id="hand" label={t('composer.desk.hand')} tag={t('composer.step.hand')} current={p.step === 'hand'} onClick={go('hand')}><CopybookArt family={p.fontFamily} /></Inst>

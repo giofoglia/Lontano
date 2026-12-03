@@ -4,7 +4,8 @@
 .ls-stamp { display: block; overflow: visible; }
 
 /* ---------- pickers for the large catalogues ---------- */
-.lk-picker { display: grid; gap: .5rem; min-width: 0; }
+.lk-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-width: 0; }
+.lk-picker > * { min-width: 0; max-width: 100%; }
 .lk-current { display: flex; align-items: center; gap: .8rem; padding: .5rem .6rem; background: rgba(255,252,240,.5); border: 1px solid rgba(120,90,50,.25); border-radius: 4px; min-width: 0; }
 .lk-current-art { flex: none; display: grid; place-items: center; min-width: 108px; min-height: 108px; }
 .lk-current-text { display: grid; gap: .2rem; min-width: 0; font-size: .95rem; line-height: 1.25; color: var(--ink-soft); }
