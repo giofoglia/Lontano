@@ -6,7 +6,7 @@ import { useStore, signIn, signOut, bootstrap, checkInvite, acceptInvite, sendLe
 import type { StoredLetter } from '../lib/store'
 import { go } from '../lib/router'
 import { fmtDate, fmtDateShort, fmtDuration, fmtKm } from '../lib/format'
-import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, TRANSPORTS } from '../journey'
+import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, haversineKm, TRANSPORTS } from '../journey'
 import { LetterComposer, LetterView, Envelope } from '../composer'
 import { IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
 
@@ -377,7 +377,7 @@ export function Write({ toId }: { toId?: string }) {
 
 /* ---------- Address book ---------- */
 export function Friends() {
-  const t = useT(); const { users, me, isAdmin, invites } = useUsers()
+  const t = useT(); const { users, me, isAdmin, invites, letters } = useUsers(); const n = useNow(30000)
   const [email, setEmail] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(false)
   const [copied, setCopied] = useState('')
   useEffect(() => { if (isAdmin) loadInvites() }, [isAdmin])
@@ -386,42 +386,65 @@ export function Friends() {
     try { await navigator.clipboard.writeText(inviteLink(token)); setCopied(token); setTimeout(() => setCopied(''), 2000) } catch { /* the link is selectable */ }
   }
   const open = invites.filter(i => !i.usedAt)
+  const others = users.filter(u => u.id !== me.id)
+  const towns = new Set(others.map(u => u.place.name)).size
+  const summary = others.length === 0 ? t('app.friends.alone')
+    : others.length === 1 ? t('app.friends.sum1', { town: others[0].place.name })
+    : towns === 1 ? t('app.friends.sumSame', { n: String(others.length), town: others[0].place.name })
+    : t('app.friends.sumN', { n: String(others.length), towns: String(towns) })
+  const invite = isAdmin ? (
+    <section className="sheet tele">
+      <span className="tele-tag" aria-hidden="true">{t('app.friends.teleTag')}</span>
+      <h2>{t('app.friends.invite')}</h2>
+      <p className="sheet-lead">{t('app.friends.inviteLead')}</p>
+      <form onSubmit={async e => {
+        e.preventDefault(); if (busy) return; setBusy(true); setErr(false)
+        try { await createInvite(email); setEmail('') } catch { setErr(true) } finally { setBusy(false) }
+      }}>
+        <label className="field"><span>{t('app.friends.inviteEmail')}</span>
+          <input type="email" value={email} onChange={e => setEmail(e.target.value)} inputMode="email" autoComplete="off" /></label>
+        {err && <p className="error" role="alert">{t('app.auth.failed')}</p>}
+        <button className="btn primary wide" disabled={busy || !/\S+@\S+\.\S+/.test(email)}><IconSent />{t('app.friends.inviteBtn')}</button>
+      </form>
+      {open.length > 0 && <div className="inv">
+        <span className="k">{t('app.friends.pending')}</span>
+        <ul className="invites">{open.map(i => (
+          <li key={i.token}>
+            <span className="inv-txt"><b>{i.email}</b>
+              <input readOnly value={inviteLink(i.token)} onFocus={e => e.target.select()} aria-label={t('app.friends.link')} />
+              <small>{fmtDateShort(i.createdAt)}</small></span>
+            <button className="btn small" onClick={() => copy(i.token)}>{t(copied === i.token ? 'app.friends.copied' : 'app.friends.copy')}</button>
+          </li>))}</ul>
+      </div>}
+    </section>
+  ) : <p className="fine center">{t('app.friends.askPostmaster')}</p>
   return (
-    <main className="page">
-      <header className="page-head"><h1>{t('app.friends.title')}</h1></header>
-      <ul className="people">{users.map(u => (
-        <li key={u.id} className="person">
-          <span className="initial" aria-hidden="true">{u.name[0]}</span>
-          <span className="grow"><strong>{u.name}</strong>{u.id === me.id && <em> ({t('app.friends.you')})</em>}<br />
-            <span className="sub">{u.place.name}{u.place.country ? ', ' + u.place.country : ''}</span></span>
-          {u.id !== me.id && <span className="person-actions">
-            <button className="btn small" onClick={() => go('write/' + u.id)}>{t('app.friends.writeTo')}</button></span>}
-        </li>))}</ul>
-      {users.length < 2 && <p className="fine">{t('app.friends.alone')}</p>}
-      {isAdmin ? (
-        <section className="sheet add">
-          <h2>{t('app.friends.invite')}</h2>
-          <p>{t('app.friends.inviteLead')}</p>
-          <form onSubmit={async e => {
-            e.preventDefault(); if (busy) return; setBusy(true); setErr(false)
-            try { await createInvite(email); setEmail('') } catch { setErr(true) } finally { setBusy(false) }
-          }}>
-            <label className="field"><span>{t('app.friends.inviteEmail')}</span>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} inputMode="email" autoComplete="off" /></label>
-            {err && <p className="error" role="alert">{t('app.auth.failed')}</p>}
-            <button className="btn primary" disabled={busy || !/\S+@\S+\.\S+/.test(email)}>{t('app.friends.inviteBtn')}</button>
-          </form>
-          {open.length > 0 && <>
-            <h3 className="invites-h">{t('app.friends.pending')}</h3>
-            <ul className="invites">{open.map(i => (
-              <li key={i.token}>
-                <strong>{i.email}</strong> <span className="sub">{fmtDate(i.createdAt)}</span>
-                <input readOnly value={inviteLink(i.token)} onFocus={e => e.target.select()} aria-label={t('app.friends.link')} />
-                <button className="btn small" onClick={() => copy(i.token)}>{t(copied === i.token ? 'app.friends.copied' : 'app.friends.copy')}</button>
-              </li>))}</ul>
-          </>}
-        </section>
-      ) : <p className="fine">{t('app.friends.askPostmaster')}</p>}
+    <main className="box">
+      <header className="counter">
+        <div className="counter-in">
+          <StampDeco />
+          <h1>{t('app.friends.title')}</h1>
+          <p className="counter-sub">{summary}</p>
+        </div>
+      </header>
+      <div className="box-body split">
+        <div className="split-main">
+          <p className="me-line"><span className="monogram sm" aria-hidden="true">{me.name[0]}</span>
+            <span><b>{me.name}</b> ({t('app.friends.you')}) · {me.place.name}{me.place.country ? ', ' + me.place.country : ''}</span></p>
+          <ul className="whom">{others.map(u => {
+            const km = haversineKm([me.place.lon, me.place.lat], [u.place.lon, u.place.lat])
+            return (
+              <li key={u.id} className="whom-card">
+                <span className="monogram" aria-hidden="true">{u.name[0]}</span>
+                <span className="whom-txt"><b>{u.name}</b>
+                  <small>{u.place.name}{u.place.country ? ', ' + u.place.country : ''} · {fmtKm(km)}</small>
+                  <em>{correspondence(letters, me.id, u, n, t)}</em></span>
+                <button className="whom-write" onClick={() => go('write/' + u.id)} aria-label={t('app.friends.writeTo') + ' ' + u.name}><IconQuill /></button>
+              </li>)
+          })}</ul>
+        </div>
+        <div className="split-aside">{invite}</div>
+      </div>
     </main>)
 }
 
@@ -431,24 +454,53 @@ export function Office() {
   const [name, setName] = useState(me?.name ?? ''); const [place, setPlace] = useState<Place | null>(me?.place ?? null)
   const [saved, setSaved] = useState(false)
   if (!me) return null
+  const details = (
+    <section className="sheet">
+      <span className="k">{t('app.office.profile')}</span>
+      <div className="idcard">
+        <span className="monogram lg" aria-hidden="true">{me.name[0]}</span>
+        <span className="idcard-txt"><b>{me.name}</b><small>{me.place.name}{me.place.country ? ', ' + me.place.country : ''}</small>
+          <small>{t(isAdmin ? 'app.office.rolePostmaster' : 'app.office.roleFriend')}</small></span>
+        <svg className="idcard-pm" viewBox="0 0 92 92" aria-hidden="true"><circle cx="46" cy="46" r="40" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="46" cy="46" r="30" fill="none" stroke="currentColor" strokeWidth="1" />
+          <text x="46" y="50" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="9" fill="currentColor" letterSpacing="1">{me.place.name.toUpperCase().slice(0, 12)}</text></svg>
+      </div>
+      <form onSubmit={async e => { e.preventDefault(); if (name.trim() && place) { await updateProfile(name.trim(), place); setSaved(true); setTimeout(() => setSaved(false), 2000) } }}>
+        <label className="field"><span>{t('app.onb.name')}</span><input value={name} onChange={e => setName(e.target.value)} maxLength={60} /></label>
+        <div className="field"><span>{t('app.onb.city')}</span><PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
+        <p className="sheet-lead">{t('app.office.moveNote')}</p>
+        <button className="btn" disabled={!name.trim() || !place}>{t(saved ? 'app.office.saved' : 'app.office.save')}</button>
+      </form>
+    </section>)
+  const language = (
+    <section className="sheet">
+      <span className="k">{t('app.office.lang')}</span>
+      <div className="langs stamps">
+        <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')} aria-pressed={lang === 'en'}><b>En</b>English</button>
+        <button className={lang === 'it' ? 'on' : ''} onClick={() => setLang('it')} aria-pressed={lang === 'it'}><b>It</b>Italiano</button>
+      </div>
+    </section>)
+  const lab = isAdmin && (
+    <section className="sheet lab">
+      <span><span className="k">{t('app.office.lab')}</span><p className="sheet-lead">{t('app.office.labLead')}</p></span>
+      <a className="btn small" href="#/lab">{t('app.office.labGo')}</a>
+    </section>)
+  const account = (
+    <section className="sheet foot">
+      <p className="sheet-lead">{t('app.office.install')}</p>
+      <button className="btn" onClick={() => { signOut(); go('') }}>{t('app.office.signOut')}</button>
+    </section>)
   return (
-    <main className="page">
-      <header className="page-head"><h1>{t('app.office.title')}</h1></header>
-      <section className="sheet"><h2>{t('app.office.lang')}</h2>
-        <div className="langs left">
-          <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
-          <button className={lang === 'it' ? 'on' : ''} onClick={() => setLang('it')}>Italiano</button>
-        </div></section>
-      <section className="sheet"><h2>{t('app.office.profile')}</h2>
-        <p className="fine">{t('app.office.moveNote')}</p>
-        <form onSubmit={async e => { e.preventDefault(); if (name.trim() && place) { await updateProfile(name.trim(), place); setSaved(true); setTimeout(() => setSaved(false), 2000) } }}>
-          <label className="field"><span>{t('app.onb.name')}</span><input value={name} onChange={e => setName(e.target.value)} maxLength={60} /></label>
-          <div className="field"><span>{t('app.onb.city')}</span><PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
-          <button className="btn" disabled={!name.trim() || !place}>{t(saved ? 'app.office.saved' : 'app.office.save')}</button>
-        </form></section>
-      {isAdmin && <section className="sheet"><h2>{t('app.office.lab')}</h2><p>{t('app.office.labLead')}</p>
-        <a className="btn" href="#/lab">{t('app.office.labGo')}</a></section>}
-      <section className="sheet"><p className="fine">{t('app.office.install')}</p>
-        <button className="btn" onClick={() => { signOut(); go('') }}>{t('app.office.signOut')}</button></section>
+    <main className="box">
+      <header className="counter">
+        <div className="counter-in">
+          <StampDeco />
+          <h1>{t('app.office.title')}</h1>
+          <p className="counter-sub">{t('app.office.sub')}</p>
+        </div>
+      </header>
+      <div className="box-body split even">
+        <div className="split-main office-m">{language}{details}</div>
+        <div className="split-aside office-a">{lab}{account}</div>
+      </div>
     </main>)
 }
