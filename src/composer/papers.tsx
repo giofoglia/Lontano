@@ -302,7 +302,7 @@ export function PaperSheet({ paper, height, lh, baseY, thumb = false, folded, in
             style={{ left: ml, width: thumb ? 4 : paper.marginDouble ? 4.5 : 1.4, color: paper.marginLine }} />
         )}
         {paper.marbled && (
-          <div className="ps-layer ps-marbled" style={{ backgroundColor: '#3d5f86', backgroundImage: cssUrl(marble), backgroundSize: `${MARBLE_TILE}px ${MARBLE_TILE}px` }}>
+          <div className="ps-layer ps-marbled" style={{ backgroundColor: '#3d5f86', backgroundImage: cssUrl(marble), backgroundSize: `${MARBLE_TILE * 2}px ${MARBLE_TILE * 2}px` }}>
             <i className="ps-marbled-rule" />
           </div>
         )}
@@ -311,7 +311,7 @@ export function PaperSheet({ paper, height, lh, baseY, thumb = false, folded, in
         {!thumb && <div className={'ps-layer ps-edge' + (paper.worn ? ' is-worn' : '')} style={{ ...radius, ['--worn' as string]: paper.worn ?? 0 }} />}
         {children}
         {!thumb && inkMask && <div className="ps-layer ps-inkskip" style={{ backgroundColor: paper.color, ...maskStyle(inkMask), maskSize: `${GRAIN_TILE}px ${GRAIN_TILE}px`, WebkitMaskSize: `${GRAIN_TILE}px ${GRAIN_TILE}px` }} />}
-        {folded && !thumb && foldLines(height).map((y, i) => <i key={y} className={'ps-fold' + (i % 2 ? ' is-mountain' : '')} style={{ top: y }} />)}
+        {folded && !thumb && paper.grain !== 'card' && foldLines(height).map((y, i) => <i key={y} className={'ps-fold' + (i % 2 ? ' is-mountain' : '')} style={{ top: y }} />)}
         {!thumb && <div className="ps-layer ps-light" />}
       </div>
     </div>

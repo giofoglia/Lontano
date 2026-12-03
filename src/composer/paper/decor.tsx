@@ -233,7 +233,7 @@ function Cafe({ h }: Ctx) {
       <Swallow x={196} y={50} s={0.56} c={c} a={-6} />
       <Swallow x={404} y={50} s={0.56} c={c} a={6} flip />
       <text x="300" y="112" textAnchor="middle" fill={c} style={{ fontFamily: FELL, fontStyle: 'italic', fontSize: 30 }}>Gran Caffè delle Rondini</text>
-      <text x="300" y="131" textAnchor="middle" fill={c} style={{ fontFamily: SC, fontSize: 10.5, letterSpacing: 3 }}>CASA FONDATA NEL 1862 · CIOCCOLATA · SORBETTI · GIORNALI ESTERI</text>
+      <text x="300" y="131" textAnchor="middle" fill={c} style={{ fontFamily: SC, fontSize: 9, letterSpacing: 2 }}>CASA FONDATA NEL 1862 · CIOCCOLATA · SORBETTI · GIORNALI ESTERI</text>
       <path d={`M54 142 H${W - 54} M54 145 H${W - 54}`} stroke={c} strokeWidth=".6" />
     </Svg>
   )

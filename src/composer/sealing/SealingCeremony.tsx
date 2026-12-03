@@ -79,14 +79,11 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
     const { design: d, sender: from, autoPlay: auto } = setup.current
     let cancelled = false
     let scene: SealingScene | null = null
-    let raf = 0, lastT = 0, visible = true, lost = false, lostTimer = 0
+    let raf = 0, lastT = 0, visible = true, lostTimer = 0
     let dpr = Math.min(2, window.devicePixelRatio || 1)
     let slow = 0, frames = 0, cpuMs = 0
-    // a fresh canvas per mount: a context that was force-lost on unmount can never be reused
-    const canvas = document.createElement('canvas')
-    canvas.className = 'seal3d-canvas'
-    canvas.setAttribute('aria-hidden', 'true')
-    host.prepend(canvas)
+    let canvas: HTMLCanvasElement | null = null
+    let boots = 0
 
     const director = new Director(auto, {
       onUi: setUi,
@@ -115,7 +112,7 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
       }
       schedule()
     }
-    const schedule = () => { if (!raf && scene && visible && !lost && !document.hidden && !cancelled) raf = requestAnimationFrame(tick) }
+    const schedule = () => { if (!raf && scene && visible && !document.hidden && !cancelled) raf = requestAnimationFrame(tick) }
     const wake = () => { lastT = 0; schedule() }
 
     const io = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; if (visible) wake() })
@@ -127,18 +124,41 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
     ro.observe(host)
     document.addEventListener('visibilitychange', wake)
     const giveUp = () => { if (!cancelled) setMode('2d') }
-    const onLost = (e: Event) => { e.preventDefault(); lost = true; lostTimer = window.setTimeout(giveUp, 2500) }
-    const onRestored = () => { clearTimeout(lostTimer); lost = false; try { scene?.restore() } catch { giveUp() } wake() }
-    canvas.addEventListener('webglcontextlost', onLost)
-    canvas.addEventListener('webglcontextrestored', onRestored)
-
-    ;(async () => {
+    const teardown = () => {
+      cancelAnimationFrame(raf); raf = 0
+      canvas?.removeEventListener('webglcontextlost', onLost)
+      try {
+        const left = scene?.dispose()
+        if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sealingDisposed = left
+      } catch { /* context already gone */ }
+      scene = null
+      canvas?.remove()
+      canvas = null
+    }
+    // A lost context takes every GPU object with it. Rather than patching the old scene up, start a
+    // new one on a new canvas (the show is a pure function of the director's clock, so nothing is
+    // lost); if that keeps failing, finish with the flat sequence.
+    const onLost = (e: Event) => {
+      e.preventDefault()
+      scene?.lost()
+      teardown()
+      if (boots >= 3) { giveUp(); return }
+      lostTimer = window.setTimeout(boot, 500)
+    }
+    const boot = async () => {
+      boots++
       try {
         const [mod, emb] = await Promise.all([import('./scene'), import('./emblem')])
         const lite = Math.min(window.innerWidth, window.innerHeight) < 600
         const emblem = await emb.rasteriseEmblem(d.envelope.sealEmblem, from.name, lite ? 384 : 512)
         try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 800))]) } catch { /* no font loading API */ }
         if (cancelled) return
+        // a fresh canvas every time: a context that was lost (or force-lost on unmount) cannot be reused
+        canvas = document.createElement('canvas')
+        canvas.className = 'seal3d-canvas'
+        canvas.setAttribute('aria-hidden', 'true')
+        host.prepend(canvas)
+        canvas.addEventListener('webglcontextlost', onLost)
         const r = host.getBoundingClientRect()
         scene = mod.createSealingScene({
           canvas, design: d, senderName: from.name, senderPlace: from.place.name, emblem,
@@ -146,13 +166,15 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
         })
         scene.render(director.frame())
         setMode('3d')
-        actionRef.current?.focus({ preventScroll: true })
-        schedule()
+        if (boots === 1) actionRef.current?.focus({ preventScroll: true })
+        wake()
       } catch (err) {
         if (import.meta.env.DEV) console.warn('[sealing] 3D scene unavailable, using the flat sequence', err)
+        teardown()
         giveUp()
       }
-    })()
+    }
+    boot()
 
     if (import.meta.env.DEV) {
       // deterministic stills for screenshots: __sealing.seek(seconds, depth)
@@ -166,19 +188,11 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
 
     return () => {
       cancelled = true
-      cancelAnimationFrame(raf)
       clearTimeout(lostTimer)
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', wake)
-      canvas.removeEventListener('webglcontextlost', onLost)
-      canvas.removeEventListener('webglcontextrestored', onRestored)
-      try {
-        const left = scene?.dispose()
-        if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sealingDisposed = left
-      } catch { /* context already gone */ }
-      scene = null
-      canvas.remove()
+      teardown()
       if (directorRef.current === director) directorRef.current = null
       if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__sealing
     }

@@ -8,6 +8,7 @@ import { STAMPS_2 } from './catalog/stamps2'
 import { STAMPS_3 } from './catalog/stamps3'
 import { STAMPS_4 } from './catalog/stamps4'
 import './catalog.css'
+import './catalog/strings'
 
 export type { StampDef, StampSeries }
 export { STAMP_SERIES }

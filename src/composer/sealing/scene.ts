@@ -34,8 +34,8 @@ export interface SealingScene {
   render(frame: Frame): void
   setPixelRatio(dpr: number): void
   stats(): { calls: number; triangles: number; geometries: number; textures: number; programs: number; dpr: number }
-  /** called after a lost WebGL context has been restored */
-  restore(): void
+  /** the WebGL context went away: GPU objects are gone, nothing may be deleted any more */
+  lost(): void
   /** frees every GPU resource; returns what three still counts as alive (should be all zero) */
   dispose(): { geometries: number; textures: number }
 }
@@ -181,6 +181,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
 
   // ---------------------------------------------------------------- environment (reflections in brass and wax)
   let envRT: THREE.WebGLRenderTarget | null = null
+  let contextLost = false
   const buildEnvironment = () => {
     const s = new THREE.Scene()
     const made: (THREE.BufferGeometry | THREE.Material)[] = []
@@ -209,7 +210,6 @@ export function createSealingScene(input: SceneInput): SealingScene {
     const rt = pm.fromScene(s, 0.03, 0.1, 80, { size: 128, position: new THREE.Vector3(0, 0.4, 0.1) })
     pm.dispose()
     made.forEach(x => x.dispose())
-    envRT?.dispose()
     envRT = rt
     scene.environment = rt.texture
     scene.environmentIntensity = 0.9
@@ -1004,23 +1004,20 @@ export function createSealingScene(input: SceneInput): SealingScene {
       const i = renderer.info
       return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0, dpr: renderer.getPixelRatio() }
     },
-    restore() {
-      buildEnvironment()
-      texs.forEach(t => { t.needsUpdate = true })
-      stickKey = ''; poolKey = ''
-      if (last) api.render(last)
-    },
+    lost() { contextLost = true },
     dispose() {
-      geos.forEach(g => g.dispose())
-      mats.forEach(m => m.dispose())
-      texs.forEach(t => t.dispose())
-      key.shadow.dispose()
-      envRT?.dispose()
+      if (!contextLost) {
+        geos.forEach(g => g.dispose())
+        mats.forEach(m => m.dispose())
+        texs.forEach(t => t.dispose())
+        key.shadow.dispose()
+        envRT?.dispose()
+      }
       scene.environment = null
       renderer.renderLists.dispose()
       const left = { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }
       renderer.dispose()
-      renderer.forceContextLoss()
+      if (!contextLost) renderer.forceContextLoss()
       return left
     },
   }

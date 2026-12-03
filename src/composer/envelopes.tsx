@@ -8,7 +8,8 @@ import { fontById } from './fonts'
 import { luminance, shade } from './geometry'
 import { resolvePaper } from './papers'
 import { StampArt } from './stamps'
-import { WaxSealArt } from './seals'
+import { WaxSealArt, sealCrack } from './seals'
+import { Postmark } from './catalog/postmark'
 import './stationery.css'
 import { useTex } from './paper/textures'
 import {
@@ -19,7 +20,6 @@ import {
 export type { EnvelopeStyleDef, EnvFamily } from './paper/envelopeKit'
 export { ENVELOPE_STYLES, ENVELOPE_FAMILIES, envelopeStyleById }
 
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
 const EW = 320, EH = 210
 
 type Who = { name: string; place: string; country?: string } | null
@@ -41,10 +41,6 @@ export interface EnvelopeArtProps {
   title?: string
 }
 
-function fit(text: string, max: number, widthPer: number, avail: number) {
-  return Math.min(max, avail / Math.max(1, text.length * widthPer))
-}
-
 /** The envelope drawing itself. Internal building block of <Envelope> and of the sealing scene. */
 export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 'hidden', seal = 'none', cheap, headroom = 0, postmark, sealButton, title }: EnvelopeArtProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -57,7 +53,6 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
   const ink = dark && luminance(design.inkColor) < 0.4 ? '#f1e8d6' : design.inkColor
   const paper = resolvePaper(design)
   const f = who(from), r = who(to)
-  const textStyle = (size: number) => ({ fontFamily: font.family, fontSize: size * font.scale })
 
   const geom = flapOf(style)
   const stock = style.stock ?? 'wove'
@@ -76,7 +71,7 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
     <defs>
       {grainUrl && (
         <pattern id={uid + 'g'} width="124" height="124" patternUnits="userSpaceOnUse">
-          <image href={grainUrl} width="124" height="124" preserveAspectRatio="none" />
+          <image href={grainUrl} width="124" height="124" preserveAspectRatio="none" opacity={stock === 'kraft' ? 0.5 : stock === 'onion' ? 0.7 : 1} />
         </pattern>
       )}
       {!cheap && (
@@ -104,6 +99,11 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
       )}
       {style.border === 'airmail' && (
         <pattern id={uid + 'a'} width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="24" height="24" fill={color} /><rect width="6" height="24" fill="#b3312c" /><rect x="12" width="6" height="24" fill="#2b4a80" />
+        </pattern>
+      )}
+      {style.border === 'airmail' && side === 'back' && (
+        <pattern id={uid + 'a2'} width="24" height="24" patternUnits="userSpaceOnUse">
           <rect width="24" height="24" fill={color} /><rect width="6" height="24" fill="#b3312c" /><rect x="12" width="6" height="24" fill="#2b4a80" />
         </pattern>
       )}
@@ -155,22 +155,7 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
         )}
         {worn?.art}
         <g transform="translate(254 17) rotate(2.5 24 28) scale(.8)"><StampArt id={env.stampId} flat={cheap} /></g>
-        {postmark && d && (
-          <g transform="rotate(-9 236 48)" fill="none" stroke="#221c1a" opacity=".78" style={{ mixBlendMode: 'multiply' }}>
-            <circle cx="236" cy="48" r="23" strokeWidth="1.5" />
-            <circle cx="236" cy="48" r="15" strokeWidth=".8" />
-            <path id={uid + 'p'} d="M218.5 48 A17.5 17.5 0 0 1 253.5 48" stroke="none" />
-            <text fill="#221c1a" stroke="none" textAnchor="middle" style={{ fontFamily: "'Special Elite', 'Courier New', monospace", fontSize: fit(postmark.place, 6.4, 0.72, 50), letterSpacing: 0.6 }}>
-              <textPath href={`#${uid}p`} startOffset="50%">{postmark.place.toUpperCase().slice(0, 18)}</textPath>
-            </text>
-            <g fill="#221c1a" stroke="none" textAnchor="middle" style={{ fontFamily: "'Special Elite', 'Courier New', monospace" }}>
-              <text x="236" y="47.5" fontSize="6.6">{d.getDate()} {ROMAN[d.getMonth()]}</text>
-              <text x="236" y="55.5" fontSize="6.2">{d.getFullYear()}</text>
-              <text x="236" y="66.5" fontSize="5">✶</text>
-            </g>
-            {[36, 42, 48, 54, 60].map(y => <path key={y} d={`M260 ${y} q5 -3.4 10 0 t10 0 t10 0 t10 0 t10 0`} strokeWidth="1.2" />)}
-          </g>
-        )}
+        {postmark && d && <Postmark place={postmark.place} date={postmark.date} stampId={env.stampId} uid={uid} cheap={cheap} />}
       </svg>
     )
   }
@@ -178,12 +163,13 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
   // ----- back -----
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sealButton?.onActivate() } }
   const initial = f?.name.trim().slice(0, 1)
+  const crack = sealCrack(env.sealEmblem + env.sealColor)
   const sealArt = <WaxSealArt color={env.sealColor} emblem={env.sealEmblem} initial={initial} uid={uid + 'x'} cheap={cheap} />
   return (
     <svg className="lc-env-svg lc-envb" viewBox={vb} data-flap={flap} data-letter={letter} data-seal={seal} role="img" aria-label={title}>
       {defs}
-      <clipPath id={uid + 'c1'}><path d="M-80 -80 H2 L-7 -30 L6 -8 L-5 18 L3 80 H-80 Z" /></clipPath>
-      <clipPath id={uid + 'c2'}><path d="M80 -80 H2 L-7 -30 L6 -8 L-5 18 L3 80 H80 Z" /></clipPath>
+      <clipPath id={uid + 'c1'}><path d={crack.left} /></clipPath>
+      <clipPath id={uid + 'c2'}><path d={crack.right} /></clipPath>
       {shadow}
       {/* inside of the front panel */}
       <path d={outline} fill={lining} />
@@ -242,7 +228,7 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
         {!cheap && <path d={geom.flap} fill={`url(#${uid}fl)`} />}
         <g clipPath={`url(#${uid}fc)`}>
           {style.border === 'mourning' && <path d={geom.flap} fill="none" stroke="#1c1a19" strokeWidth="15" />}
-          {style.border === 'airmail' && <path d={geom.flap} fill="none" stroke={`url(#${uid}a)`} strokeWidth="13" opacity=".92" />}
+          {style.border === 'airmail' && <path d={geom.flap} fill="none" stroke={`url(#${uid}a2)`} strokeWidth="13" opacity=".92" />}
           {gilt && <path d={geom.flap} fill="none" stroke={`url(#${uid}au)`} strokeWidth="1.1" transform="translate(0 -5.500)" />}
         </g>
         <path d={geom.flap} fill="none" stroke={edge} strokeWidth=".9" />
@@ -263,7 +249,7 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
         ) : (<>
           <g className="lc-seal-half is-left" clipPath={`url(#${uid}c1)`}><g className="lc-seal-anim">{sealArt}</g></g>
           <g className="lc-seal-half is-right" clipPath={`url(#${uid}c2)`}><g className="lc-seal-anim">{sealArt}</g></g>
-          <path className="lc-seal-crack" d="M2 -46 L-7 -30 L6 -8 L-5 18 L3 46" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinejoin="round" />
+          <path className="lc-seal-crack" d={crack.line} fill="none" stroke="#fff" strokeWidth="2.4" strokeLinejoin="round" />
         </>)}
       </g>
     </svg>

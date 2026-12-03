@@ -143,7 +143,7 @@ export function linerPaint(style: EnvelopeStyleDef, uid: string, marbleUrl?: str
   switch (style.liner) {
     case 'marble-blue': case 'marble-red': case 'marble-green':
       if (!marbleUrl) return { defs: null, fill: a }
-      return { fill: url, defs: <pattern id={id} width="104" height="104" patternUnits="userSpaceOnUse" patternTransform="rotate(-8)"><image href={marbleUrl} width="104" height="104" preserveAspectRatio="none" /></pattern> }
+      return { fill: url, defs: <pattern id={id} width="210" height="210" patternUnits="userSpaceOnUse" patternTransform="rotate(-8)"><image href={marbleUrl} width="210" height="210" preserveAspectRatio="none" /></pattern> }
     case 'roses':
       return { fill: url, defs: (
         <pattern id={id} width="46" height="46" patternUnits="userSpaceOnUse">
@@ -315,13 +315,13 @@ export function Marks({ style }: { style: EnvelopeStyleDef }) {
 export function wearLayers(uid: string, amount: number, side: 'front' | 'back', color: string): { defs: ReactNode; art: ReactNode } {
   const r = rng(hash('wear' + side) + Math.round(amount * 10))
   const k = Math.min(1, amount)
-  const stains = Array.from({ length: Math.round(2 + k * 4) }, () => ({ x: 20 + r() * 280, y: 15 + r() * 180, rx: 14 + r() * 34, ry: 10 + r() * 22, a: r() * 180, o: 0.05 + r() * 0.1 * k }))
+  const stains = Array.from({ length: Math.round(1 + k * 3) }, () => ({ x: 20 + r() * 280, y: 15 + r() * 180, rx: 22 + r() * 44, ry: 14 + r() * 26, a: r() * 180, o: 0.04 + r() * 0.07 * k }))
   const mirror = side === 'back'
   const cx = (x: number) => (mirror ? EW - x : x)
   return {
     defs: (
       <radialGradient id={uid + 'ws'}>
-        <stop offset="0" stopColor="#6b4a22" stopOpacity=".5" /><stop offset=".72" stopColor="#6b4a22" stopOpacity=".62" /><stop offset=".86" stopColor="#5a3a18" stopOpacity=".9" /><stop offset="1" stopColor="#5a3a18" stopOpacity="0" />
+        <stop offset="0" stopColor="#6b4a22" stopOpacity=".75" /><stop offset=".55" stopColor="#6b4a22" stopOpacity=".6" /><stop offset=".8" stopColor="#5a3a18" stopOpacity=".5" /><stop offset="1" stopColor="#5a3a18" stopOpacity="0" />
       </radialGradient>
     ),
     art: (

@@ -5,13 +5,13 @@ import { useT } from '../lib/i18n'
 import './strings'
 import './composer.css'
 import { MARGIN_BOTTOM, PAGE_H, PAGE_STEP, hash, quantizeHeight, uid } from './geometry'
-import { CUSTOM_PAPER_DEFAULT, PAPERS, PaperSheet, PaperThumb, resolvePaper } from './papers'
+import { CUSTOM_PAPER_DEFAULT, PAPERS, PAPER_FAMILIES, PaperSheet, PaperThumb, paperBaseId, paperIdFor, resolvePaper } from './papers'
 import { INKS } from './inks'
 import { FONTS } from './fonts'
 import { STAMPS, Stamp } from './stamps'
 import { SEAL_EMBLEMS, WAX_COLORS, WaxSeal } from './seals'
 import { KEEPSAKES, KeepsakeArt, keepsakeById } from './keepsakes'
-import { ENVELOPE_STYLES, EnvelopeArt } from './envelopes'
+import { ENVELOPE_STYLES, ENVELOPE_FAMILIES, EnvelopeArt } from './envelopes'
 import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
 import { DrawingCanvas } from './DrawingCanvas'
 import type { DrawingHandle, DrawingState } from './DrawingCanvas'
@@ -293,13 +293,23 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const paperDrawers = (
     <>
       <Drawer key="paper" title={t('composer.paper.title')}>
-        <div className="lc-grid is-papers">
-          {PAPERS.map(p => (
-            <Swatch key={p.id} named selected={design.paperId === p.id} label={t(p.nameKey)} onClick={() => patch({ paperId: p.id })}><PaperThumb paper={p} /></Swatch>
-          ))}
-          <Swatch named selected={design.paperId === 'custom'} label={t('composer.paper.custom')} onClick={() => patch({ paperId: 'custom', customPaper })}>
-            <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} />
-          </Swatch>
+        {PAPER_FAMILIES.map(fam => (
+          <div key={fam.id} className="lc-family">
+            <h4 className="lc-family-title">{t(fam.nameKey)}</h4>
+            <div className="lc-grid is-papers">
+              {PAPERS.filter(p => p.family === fam.id).map(p => (
+                <Swatch key={p.id} named selected={paperBaseId(design.paperId) === p.id} label={t(p.nameKey)} onClick={() => patch({ paperId: paperIdFor(p, sender.name) })}><PaperThumb paper={p} /></Swatch>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="lc-family">
+          <h4 className="lc-family-title">{t('composer.paperfam.custom')}</h4>
+          <div className="lc-grid is-papers">
+            <Swatch named selected={design.paperId === 'custom'} label={t('composer.paper.custom')} onClick={() => patch({ paperId: 'custom', customPaper })}>
+              <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} />
+            </Swatch>
+          </div>
         </div>
       </Drawer>
       {design.paperId === 'custom' && (
@@ -394,13 +404,18 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const envDrawers = (
     <>
       <Drawer key="env" title={t('composer.env.title')}>
-        <div className="lc-grid is-envs">
-          {ENVELOPE_STYLES.map(s => (
-            <Swatch key={s.id} named selected={design.envelope.styleId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
-              <span className="lc-envthumb"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={124} /></span>
-            </Swatch>
-          ))}
-        </div>
+        {ENVELOPE_FAMILIES.map(fam => (
+          <div key={fam.id} className="lc-family">
+            <h4 className="lc-family-title">{t(fam.nameKey)}</h4>
+            <div className="lc-grid is-envs">
+              {ENVELOPE_STYLES.filter(s => s.family === fam.id).map(s => (
+                <Swatch key={s.id} named selected={design.envelope.styleId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
+                  <span className="lc-envthumb"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={142} /></span>
+                </Swatch>
+              ))}
+            </div>
+          </div>
+        ))}
         <div className="lc-field">
           <label className="lc-color-well"><input type="color" value={design.envelope.color} onChange={e => patchEnv({ color: e.target.value })} /><span>{t('composer.env.color')}</span></label>
         </div>

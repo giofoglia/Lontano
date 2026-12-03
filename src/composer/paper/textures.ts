@@ -151,14 +151,14 @@ function grain(kind: GrainKind): HTMLCanvasElement | null {
     }
     case 'rag': {
       add(h, white, 0.3); add(h, fine, 0.6); add(h, mid, 0.9); add(h, noise(S, S, 44, 44, 21), 1.3); add(h, noise(S, S, 20, 20, 22), 0.9)
-      add(h, fibres(S, { n: 260, len: [14, 50], width: [0.8, 1.8], curl: 0.9 }, 23), 1.1)
+      add(h, fibres(S, { n: 200, len: [12, 40], width: [0.6, 1.2], curl: 0.9 }, 23), 0.5)
       add(t, noise(S, S, 9, 9, 24), -0.045, 0.5)
       relief = 0.19
       break
     }
     case 'handmade': {
       add(h, white, 0.3); add(h, fine, 0.6); add(h, mid, 1.0); add(h, noise(S, S, 36, 36, 25), 1.7); add(h, noise(S, S, 14, 14, 26), 1.2)
-      add(h, fibres(S, { n: 520, len: [10, 60], width: [0.8, 2.2], curl: 1.2 }, 27), 1.5)
+      add(h, fibres(S, { n: 360, len: [10, 50], width: [0.6, 1.4], curl: 1.2 }, 27), 0.7)
       add(t, fibres(S, { n: 50, len: [6, 36], width: [0.7, 1.4], curl: 1.4, alpha: [0.3, 0.9] }, 28), -0.16)
       add(t, noise(S, S, 7, 7, 29), -0.07, 0.5)
       relief = 0.21
@@ -237,15 +237,25 @@ function mottle(kind: MottleKind): HTMLCanvasElement | null {
   const veinA = o.veins ? noise(W, H, 4, 5, o.seed + 5) : null, veinB = o.veins ? noise(W, H, 9, 12, o.seed + 6) : null
   let ridge: Float32Array | null = null
   if (o.crinkle) {
-    // a crumpled height field (ridged noise), lit from the top left
-    const r1 = noise(W, H, 5, 7, o.seed + 7), r2 = noise(W, H, 11, 15, o.seed + 8), r3 = noise(W, H, 26, 34, o.seed + 9)
-    const hf = new Float32Array(n)
-    for (let i = 0; i < n; i++) hf[i] = Math.abs(r1[i] - 0.5) * 2.2 + Math.abs(r2[i] - 0.5) * 1.1 + Math.abs(r3[i] - 0.5) * 0.45
+    // crumpled and smoothed out again: flat facets, each tilted a little differently to the light, with fine creases between them
+    let sd = (o.seed * 2654435761) >>> 0
+    const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296 }
+    const P = 64
+    const px = new Float32Array(P), py = new Float32Array(P), tilt = new Float32Array(P)
+    for (let k = 0; k < P; k++) { px[k] = rnd() * W; py[k] = rnd() * H; tilt[k] = rnd() - 0.5 }
     ridge = new Float32Array(n)
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y * W + x
-      const dx = hf[y * W + ((x + 1) % W)] - hf[y * W + ((x + W - 1) % W)], dy = hf[((y + 1) % H) * W + x] - hf[((y + H - 1) % H) * W + x]
-      ridge[i] = -(dx + dy) * 1.5 * o.crinkle
+      let d1 = 1e9, d2b = 1e9, k1 = 0
+      for (let k = 0; k < P; k++) {
+        let dx = Math.abs(x - px[k]), dy = Math.abs(y - py[k])
+        if (dx > W / 2) dx = W - dx
+        if (dy > H / 2) dy = H - dy
+        const dd = dx * dx + dy * dy
+        if (dd < d1) { d2b = d1; d1 = dd; k1 = k } else if (dd < d2b) d2b = dd
+      }
+      const gap = Math.sqrt(d2b) - Math.sqrt(d1)
+      const crease = Math.max(0, 1 - gap / 2.2)
+      ridge[y * W + x] = (tilt[k1] * 0.05 + crease * crease * (tilt[k1] > 0 ? 0.05 : -0.06)) * o.crinkle
     }
   }
   const img = ctx.createImageData(W, H)

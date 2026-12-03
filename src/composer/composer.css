@@ -91,22 +91,6 @@
 .lc-stage-inner { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .lc-stage:has(.lc-ink-input:focus-visible) { outline: 2px solid rgba(217,181,102,.9); outline-offset: 5px; border-radius: 2px; }
 .lc-stage.is-drawing { outline: 2px dashed rgba(217,181,102,.7); outline-offset: 5px; }
-.lc-paper-shadow { position: relative; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)) drop-shadow(0 12px 20px rgba(0,0,0,.3)); }
-.lc-paper-shadow.is-thumb { filter: drop-shadow(0 4px 6px rgba(0,0,0,.45)); }
-.lc-paper { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
-.lc-paper-tex, .lc-paper-stains, .lc-paper-pattern, .lc-paper-frame, .lc-paper-light, .lc-paper-deco, .lc-paper-marginline { position: absolute; pointer-events: none; }
-.lc-paper-tex { inset: 0; mix-blend-mode: multiply; }
-.lc-paper-stains { inset: 0; background:
-  radial-gradient(ellipse 34% 20% at 82% 12%, rgba(140,95,40,.2), transparent 70%),
-  radial-gradient(ellipse 28% 16% at 12% 78%, rgba(140,95,40,.18), transparent 70%),
-  radial-gradient(ellipse 12% 7% at 30% 30%, rgba(120,80,30,.12), transparent 70%),
-  radial-gradient(ellipse 80% 80% at 50% 50%, transparent 55%, rgba(125,82,30,.32) 100%); }
-.lc-paper-marginline { top: 0; bottom: 0; }
-.lc-paper-deco { top: 0; left: 0; }
-.lc-paper-frame { inset: 0; }
-.lc-paper-frame.is-airmail { border: 12px solid transparent; border-image: repeating-linear-gradient(-45deg, #b3312c 0 13px, transparent 13px 26px, #2b4a80 26px 39px, transparent 39px 52px) 12; opacity: .9; }
-.lc-paper-frame.is-mourning { border: 13px solid #1c1a19; }
-.lc-paper-light { inset: 0; background: linear-gradient(128deg, rgba(255,255,255,.22), transparent 38%, transparent 70%, rgba(70,45,15,.07)); }
 
 .lc-ink-text { position: absolute; margin: 0; padding: 0; border: 0; box-sizing: content-box; display: block;
   white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; hyphens: none; letter-spacing: normal; word-spacing: normal; text-indent: 0; text-align: left; text-transform: none;

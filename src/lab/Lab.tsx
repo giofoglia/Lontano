@@ -222,8 +222,9 @@ function Stationery({ me, friend, design, setDesign }: { me: User; friend: User;
             <div className="lab-chips">{INKS.map(i => <button key={i.id} className={'chip' + (design.inkColor === i.color ? ' on' : '')} onClick={() => set({ inkColor: i.color })}><span className="swatch" style={{ background: i.color }} />{t(i.nameKey)}</button>)}
               <label className="chip"><input type="color" value={design.inkColor} onChange={e => set({ inkColor: e.target.value })} /> Custom</label></div></section>
           <section className="sheet"><h2>Envelope <span className="count">{ENVELOPE_STYLES.length}</span></h2>
-            <div className="lab-chips">{ENVELOPE_STYLES.map(s => <button key={s.id} className={'chip' + (env.styleId === s.id ? ' on' : '')} onClick={() => setEnv({ styleId: s.id, color: s.color })}><span className="swatch" style={{ background: s.color }} />{t(s.nameKey)}</button>)}
-              <label className="chip"><input type="color" value={env.color} onChange={e => setEnv({ color: e.target.value })} /> Colour</label></div></section>
+            {[...new Set(ENVELOPE_STYLES.map(s => s.family))].map(fam => <div key={fam} className="lab-family"><h3 className="fine">{t('composer.paperfam.' + fam)}</h3>
+              <div className="lab-chips">{ENVELOPE_STYLES.filter(s => s.family === fam).map(s => <button key={s.id} className={'chip' + (env.styleId === s.id ? ' on' : '')} onClick={() => setEnv({ styleId: s.id, color: s.color })}><span className="swatch" style={{ background: s.color }} />{t(s.nameKey)}</button>)}</div></div>)}
+            <div className="lab-chips"><label className="chip"><input type="color" value={env.color} onChange={e => setEnv({ color: e.target.value })} /> Colour</label></div></section>
           <section className="sheet"><h2>Stamp <span className="count">{STAMPS.length}</span></h2>
             <div className="lab-grid">{STAMPS.map(s => <button key={s.id} className={'tile' + (env.stampId === s.id ? ' on' : '')} onClick={() => setEnv({ stampId: s.id })} title={t(s.nameKey)}><Stamp id={s.id} width={64} /><small>{t(s.nameKey)}</small></button>)}</div></section>
           <section className="sheet"><h2>Wax seal <span className="count">{SEAL_EMBLEMS.length} × {WAX_COLORS.length}</span></h2>
