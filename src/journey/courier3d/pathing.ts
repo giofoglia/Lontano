@@ -31,11 +31,23 @@ export function metresPerPixel(zoom: number, lat: number): number {
 /** Which couriers have a 3D figure. Ships keep their engraved sprites. */
 export const HAS_3D: Record<TransportId, boolean> = { foot: true, horse: true, coach: true, train: true, sail: false, steamer: false, pigeon: true, airmail: true }
 
-/** The chase view of each courier: how close, and how steeply the map is tilted. Close enough that a figurine a few metres long reads well. */
-export const CHASE: Record<TransportId, { zoom: number; pitch: number }> = {
-  foot: { zoom: 18.7, pitch: 56 }, horse: { zoom: 18.6, pitch: 56 }, coach: { zoom: 18.2, pitch: 55 }, train: { zoom: 17.2, pitch: 54 },
-  sail: { zoom: 6.4, pitch: 0 }, steamer: { zoom: 6.4, pitch: 0 },
-  pigeon: { zoom: 18.9, pitch: 52 }, airmail: { zoom: 17.5, pitch: 52 },
+/**
+ * The camera on each courier. `zoom` is its reference distance (the Above view sits half a step out from it, and the
+ * engraved sprite takes over 2.6 steps out); the Behind view comes `near` steps closer, tilted to `pitch`, low behind
+ * the figure like a rider following on horseback, the road unrolling ahead to a hazy horizon.
+ * Flyers get a slightly flatter camera, so that they are seen against the land ahead with their shadow below.
+ */
+export const CHASE: Record<TransportId, { zoom: number; pitch: number; near: number }> = {
+  foot: { zoom: 18.7, pitch: 74, near: 1.2 }, horse: { zoom: 18.6, pitch: 74, near: 1.1 }, coach: { zoom: 18.2, pitch: 73, near: 1.1 }, train: { zoom: 17.2, pitch: 72, near: 0.8 },
+  sail: { zoom: 6.4, pitch: 0, near: 0 }, steamer: { zoom: 6.4, pitch: 0, near: 0 },
+  pigeon: { zoom: 18.9, pitch: 76, near: 1.0 }, airmail: { zoom: 17.5, pitch: 75, near: 0.8 },
+}
+/** on a phone the Behind view stands this much further back, so that the figure keeps its share of a small map */
+const SMALL_BACK = 0.45
+/** The zoom the camera rides at: closer behind the figure, a little out when looking straight down. */
+export function chaseZoom(mode: TransportId, behind: boolean, small: boolean): number {
+  const c = CHASE[mode]
+  return behind ? c.zoom + c.near - (small ? SMALL_BACK : 0) : c.zoom - 0.5
 }
 /** below this zoom the figure would be held up only by its minimum size: the engraved sprite takes over */
 export function min3dZoom(mode: TransportId): number { return CHASE[mode].zoom - 2.6 }

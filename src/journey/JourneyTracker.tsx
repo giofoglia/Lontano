@@ -15,8 +15,8 @@ import { sunAt } from './geo'
 import { pointAtKm, positionAt, travelledCoords } from './position'
 import { CourierSprite, SPRITE_ANCHOR, SPRITE_H, SPRITE_W } from './sprites'
 import { TRANSPORTS } from './transports'
-import { MAP_COLORS, buildingExtrusion, vintageStyle } from './vintageStyle'
-import { CHASE, HAS_3D, angDiff, chordBearing, metresPerPixel, min3dZoom } from './courier3d/pathing'
+import { MAP_COLORS, buildingExtrusion, hazeSky, vintageStyle } from './vintageStyle'
+import { CHASE, HAS_3D, angDiff, chaseZoom, chordBearing, metresPerPixel, min3dZoom } from './courier3d/pathing'
 import type { CourierLayer } from './courier3d/layer'
 import './courier3dStrings'
 
@@ -57,10 +57,12 @@ function followZoom(map: MlMap, mode: TransportId, lon: number, lat: number): nu
   return Math.max(2.6, Math.min(base, z))
 }
 
-/** The chase view: the map tilted this far, the courier this far below the middle of the map. */
-const CHASE_PAD = 0.2
-/** the chase camera looks a little across the courier's path, for a three-quarter view of the figure */
-const CHASE_SKEW = 18
+/** The chase view: the top padding (a share of the map's height) that sets the courier low, in the lower third of the map. */
+const CHASE_PAD = 0.36
+/** the chase camera looks a little across the courier's path, for a slight three-quarter view of the figure from behind */
+const CHASE_SKEW = 12
+/** a phone-sized map: the Behind view stands a little further back there */
+const isSmall = (map: MlMap) => map.getContainer().clientWidth < 520
 const CAM_KEY = 'lontano.courierView'
 function savedChase(): boolean {
   try { return localStorage.getItem(CAM_KEY) !== 'above' } catch { return true }
@@ -181,6 +183,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const kickRef = useRef<() => void>(() => {})
   const camRef = useRef({ blend0: 0, last: 0, zoomOff: 0, userAt: 0, resume: false })
   const compassRef = useRef<SVGSVGElement>(null)
+  const hazeRef = useRef<HTMLDivElement>(null)
   const kmNow = (ts: number) => {
     const a = kmAnim.current
     if (a.dur <= 0 || ts >= a.t0 + a.dur) return a.to
@@ -244,7 +247,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const c = chaseRef.current
       const h = map.getContainer().clientHeight
       const b = chordBearing(journey, km, Math.max(0.15, (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000))
-      const opts = { center: [p.lon, p.lat] as LngLatLike, zoom: CHASE[mode].zoom - (c ? 0 : 0.5), pitch: c ? CHASE[mode].pitch : 0, bearing: c ? b + CHASE_SKEW : 0, padding: { top: c ? h * CHASE_PAD : 0, bottom: 0, left: 0, right: 0 } }
+      const opts = { center: [p.lon, p.lat] as LngLatLike, zoom: chaseZoom(mode, c, isSmall(map)), pitch: c ? CHASE[mode].pitch : 0, bearing: c ? b + CHASE_SKEW : 0, padding: { top: c ? h * CHASE_PAD : 0, bottom: 0, left: 0, right: 0 } }
       if (duration <= 0) map.jumpTo(opts)
       else map.flyTo({ ...opts, duration, curve: 1.3, essential: true })
       kickRef.current()
@@ -271,7 +274,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
         bounds,
         fitBoundsOptions: { padding: pad, maxZoom: 11 },
         attributionControl: { compact: true },
-        maxPitch: 0,
+        maxPitch: 85, // the flat views stay at pitch 0: tilting by hand is enabled only once the 3D couriers are in
         dragRotate: false,
         pitchWithRotate: true,
         touchPitch: false,
@@ -333,7 +336,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const b0 = map.getBearing(), p0 = map.getPitch(), z0 = map.getZoom()
       const bearing = b0 + angDiff(b0, c ? chordBearing(journey, km, span) + CHASE_SKEW : 0) * k(1.1)
       const pitch = p0 + ((c ? CHASE[mode].pitch : 0) - p0) * k(0.8)
-      const zoom = z0 + (CHASE[mode].zoom - (c ? 0 : 0.5) + cam.zoomOff - z0) * k(0.8)
+      const zoom = z0 + (chaseZoom(mode, c, isSmall(map)) + cam.zoomOff - z0) * k(0.8)
       // after a flight, a toggle or a pause, slide onto the courier instead of snapping
       const blend = smooth01((ts - cam.blend0) / 1500)
       const cen = map.getCenter()
@@ -351,7 +354,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
       const following = followRef.current
       // the figure when close, the engraved sprite when far: while following, the reader's own zoom decides
-      const on = HAS_3D[mode] && Math.max(map.getZoom(), following ? CHASE[mode].zoom + camRef.current.zoomOff : -1) >= min3dZoom(mode)
+      const on = HAS_3D[mode] && Math.max(map.getZoom(), following ? chaseZoom(mode, chaseRef.current, isSmall(map)) + camRef.current.zoomOff : -1) >= min3dZoom(mode)
       if (on !== use3dRef.current) {
         setOn(on)
         if (on) camRef.current.blend0 = ts
@@ -409,9 +412,31 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const p = pointAtKm(journey, shownKm.current)
       const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
       if (!HAS_3D[mode] || !(use3dRef.current || followRef.current)) return
-      camRef.current.zoomOff = Math.max(-4, Math.min(2.5, map.getZoom() - (CHASE[mode].zoom - (chaseRef.current ? 0 : 0.5))))
+      camRef.current.zoomOff = Math.max(-4, Math.min(2.5, map.getZoom() - chaseZoom(mode, chaseRef.current, isSmall(map))))
     })
     map.on('rotate', () => { const c = compassRef.current; if (c) c.style.rotate = `${-map.getBearing()}deg` })
+    // a band of haze over the far distance, laid along the horizon while the map is tilted steeply (gone for the flat views)
+    let hazeOn = -1
+    const placeHaze = () => {
+      const hz = hazeRef.current
+      if (!hz) return
+      const pitch = map.getPitch()
+      const a = Math.round(smooth01((pitch - 50) / 18) * 100) / 100
+      if (a !== hazeOn) { hazeOn = a; hz.style.opacity = String(a) }
+      if (a <= 0) return
+      const h = map.getContainer().clientHeight
+      const pad = map.getPadding()
+      const ccd = (0.5 * h) / Math.tan((map.getVerticalFieldOfView() * Math.PI) / 360)
+      const rad = Math.PI / 180
+      // where the land really ends (the courier is set low by the padding) ...
+      const ground = (h + (pad.top ?? 0) - (pad.bottom ?? 0)) / 2 - ccd / Math.tan(pitch * rad)
+      // ... and where MapLibre starts its sky, measured from the unpadded middle: the haze covers the seam between the two
+      const sky = h / 2 - ccd * Math.min(Math.tan((90 - pitch) * rad) * 0.85, Math.tan((89.25 - pitch) * rad))
+      hz.style.setProperty('--lj-sky', `${Math.round(Math.min(sky, ground))}px`)
+      hz.style.setProperty('--lj-hz', `${Math.round(ground)}px`)
+    }
+    map.on('move', placeHaze)
+    map.on('resize', placeHaze)
 
     let introTimer = 0
     let antsTimer = 0
@@ -472,6 +497,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       })
       readyRef.current = true
       apply(shownKm.current, false)
+      try { map.setSky(hazeSky(frameRef.current.night)) } catch { /* the plain background will do */ }
 
       // the 3D couriers (three.js loads only now, and never for readers who asked for less motion)
       if (!reducedMotion()) {
@@ -504,7 +530,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
             kick()
           }
           map.on('webglcontextrestored', reinstall)
-          map.setMaxPitch(68)
+          map.setMaxPitch(85)
           map.dragRotate.enable()
           map.touchZoomRotate.enableRotation()
           map.touchPitch.enable()
@@ -664,6 +690,13 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const notStarted = elapsed < 0
   const resting = arrived || notStarted
   useEffect(() => { frameRef.current = { resting, night } }, [resting, night])
+  // the haze at the horizon cools as night falls
+  const nightStep = Math.round(night * 10) / 10
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    try { map.setSky(hazeSky(nightStep)) } catch { /* the plain background will do */ }
+  }, [nightStep])
   const pickChase = (on: boolean) => {
     setChase(on)
     chaseRef.current = on
@@ -686,6 +719,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
             ) : (
               <div ref={mapEl} className="lj-map" role="application" aria-label={t('journey.map.label')} />
             )}
+            <div ref={hazeRef} className="lj-haze" data-night={nightStep >= 0.5 ? '' : undefined} aria-hidden="true" />
             <div className="lj-night" style={{ opacity: night * 0.2 }} aria-hidden="true" />
             <div className="lj-grain" aria-hidden="true" />
             <div className="lj-vignette" aria-hidden="true" />

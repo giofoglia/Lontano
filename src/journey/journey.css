@@ -54,6 +54,13 @@
     linear-gradient(90deg, rgba(90,60,25,.12), rgba(0,0,0,0) 6%, rgba(0,0,0,0) 49.6%, rgba(90,60,25,.07) 50%, rgba(0,0,0,0) 50.4%, rgba(0,0,0,0) 94%, rgba(90,60,25,.12));
 }
 .lj-night { z-index: 2; background: #2a3a66; mix-blend-mode: multiply; transition: opacity 2s linear; }
+/* the hazy distance of the Behind view: a soft band along the horizon (set in --lj-hz), hiding the far tiles */
+.lj-haze {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .6s linear;
+  --lj-sky: 12%; --lj-hz: 20%; --lj-hz-c: 239,226,196;
+  background: linear-gradient(180deg, rgba(var(--lj-hz-c),0) 0, rgba(var(--lj-hz-c),0) calc(var(--lj-sky) - 70px), rgba(var(--lj-hz-c),.55) var(--lj-sky), rgba(var(--lj-hz-c),.8) var(--lj-hz), rgba(var(--lj-hz-c),.4) calc(var(--lj-hz) + 40px), rgba(var(--lj-hz-c),0) calc(var(--lj-hz) + 130px));
+}
+.lj-haze[data-night] { --lj-hz-c: 214,204,186; }
 .lj-frame { z-index: 5; border: 1px solid rgba(46,33,24,.55); margin: 5px; }
 
 /* ── cartouche ──────────────────────────────────────────────────────────── */

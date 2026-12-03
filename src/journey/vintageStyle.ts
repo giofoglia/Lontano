@@ -1,6 +1,6 @@
 // A hand-rolled antique-atlas style for OpenFreeMap vector tiles (OpenMapTiles schema).
 // Parchment land, grey-green seas with an engraved coastline, sepia roads, serif lettering.
-import type { StyleSpecification, LayerSpecification, ExpressionSpecification } from 'maplibre-gl'
+import type { StyleSpecification, LayerSpecification, ExpressionSpecification, SkySpecification } from 'maplibre-gl'
 import type { Lang } from '../types'
 
 export const MAP_COLORS = {
@@ -242,6 +242,31 @@ export function vintageStyle(lang: Lang): StyleSpecification {
       },
     },
     layers,
+    sky: hazeSky(0),
+  }
+}
+
+const mixHex = (a: string, b: string, t: number) => {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16)
+  const ch = (sh: number) => Math.round(((pa >> sh) & 255) + (((pb >> sh) & 255) - ((pa >> sh) & 255)) * t)
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`
+}
+/**
+ * The hazy distance seen past the far edge of the map when it is tilted steeply behind a courier:
+ * pale parchment at the horizon darkening to sepia above, the upper sky cooler at night (0 day .. 1 night).
+ * Only seen while the horizon is in view; the flat views never show it.
+ */
+export function hazeSky(night: number): SkySpecification {
+  const n = Math.max(0, Math.min(1, night))
+  return {
+    // the horizon keeps the paper's own tone (the map's night wash cools both alike), so that sky and land meet without a seam
+    'sky-color': mixHex('#c4a77a', '#6b6f84', n),
+    'horizon-color': mixHex('#efe2c4', '#d9cdb6', n),
+    'fog-color': mixHex('#ecdcb9', '#b8b2a6', n),
+    'sky-horizon-blend': 0.75,
+    'horizon-fog-blend': 0.6,
+    'fog-ground-blend': 0.5,
+    'atmosphere-blend': 0,
   }
 }
 
