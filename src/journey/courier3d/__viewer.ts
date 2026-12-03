@@ -38,4 +38,6 @@ for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
   r.render(scene, cam)
   void k
 }
+r.info.autoReset = false; r.info.reset(); r.render(scene, cam)
+console.error('tris', r.info.render.triangles, 'calls', r.info.render.calls)
 ;(window as unknown as { done: boolean }).done = true

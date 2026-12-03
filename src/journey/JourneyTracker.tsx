@@ -1,5 +1,5 @@
 // The centerpiece: a live antique map on which a letter crawls towards its reader.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Map as MlMap, Marker, LngLatBounds, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type LngLatLike } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -15,7 +15,10 @@ import { sunAt } from './geo'
 import { pointAtKm, positionAt, travelledCoords } from './position'
 import { CourierSprite, SPRITE_ANCHOR, SPRITE_H, SPRITE_W } from './sprites'
 import { TRANSPORTS } from './transports'
-import { MAP_COLORS, vintageStyle } from './vintageStyle'
+import { MAP_COLORS, buildingExtrusion, vintageStyle } from './vintageStyle'
+import { CHASE, HAS_3D, angDiff, chordBearing, metresPerPixel, min3dZoom } from './courier3d/pathing'
+import type { CourierLayer } from './courier3d/layer'
+import './courier3dStrings'
 
 let workerSet = false
 function ensureWorker() {
@@ -53,6 +56,19 @@ function followZoom(map: MlMap, mode: TransportId, lon: number, lat: number): nu
   const z = Math.log2((78271.5 * Math.cos((lat * Math.PI) / 180) * px) / (near.km * 1000))
   return Math.max(2.6, Math.min(base, z))
 }
+
+/** The chase view: the map tilted this far, the courier this far below the middle of the map. */
+const CHASE_PAD = 0.2
+/** the chase camera looks a little across the courier's path, for a three-quarter view of the figure */
+const CHASE_SKEW = 12
+const CAM_KEY = 'lontano.courierView'
+function savedChase(): boolean {
+  try { return localStorage.getItem(CAM_KEY) !== 'above' } catch { return true }
+}
+function saveChase(on: boolean) {
+  try { localStorage.setItem(CAM_KEY, on ? 'chase' : 'above') } catch { /* private mode */ }
+}
+const smooth01 = (x: number) => { const f = Math.max(0, Math.min(1, x)); return f * f * (3 - 2 * f) }
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -152,15 +168,37 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const trailMedium = useRef('')
   const onScreen = useRef(true)
 
+  // ── the 3D courier: a custom layer drawn by three.js, fed every frame, and the camera that rides with it ──
+  const layerRef = useRef<CourierLayer | null>(null)
+  const [has3d, setHas3d] = useState(false)
+  const [chase, setChase] = useState(savedChase)
+  const chaseRef = useRef(chase)
+  const use3dRef = useRef(false)
+  const [use3d, setUse3d] = useState(false)
+  /** the shown distance, eased between the once-a-second updates so the figure never stutters */
+  const kmAnim = useRef({ from: targetKm, to: targetKm, t0: 0, dur: 0 })
+  const frameRef = useRef({ resting: false, night: 0 })
+  const kickRef = useRef<() => void>(() => {})
+  const camRef = useRef({ blend0: 0, last: 0, zoomOff: 0, userAt: 0, resume: false })
+  const compassRef = useRef<SVGSVGElement>(null)
+  const kmNow = (ts: number) => {
+    const a = kmAnim.current
+    if (a.dur <= 0 || ts >= a.t0 + a.dur) return a.to
+    return a.from + (a.to - a.from) * Math.max(0, (ts - a.t0) / a.dur)
+  }
+
   const bounds = useMemo(() => routeBounds(journey, from, to), [journey, from, to])
 
   /** Draws the letter (marker, inked line, camera) at a distance from the start. */
   const apply = useCallback((km: number, camera: boolean, gliding = false) => {
     const map = mapRef.current
     shownKm.current = km
+    const ts = performance.now()
+    kmAnim.current = { from: kmNow(ts), to: km, t0: ts, dur: gliding || !layerRef.current ? 0 : 1050 }
     if (!map) return
     const p = pointAtKm(journey, km)
-    markerRef.current?.setLngLat([p.lon, p.lat])
+    if (!use3dRef.current) markerRef.current?.setLngLat([p.lon, p.lat])
+    kickRef.current()
     if (readyRef.current) {
       const src = map.getSource('lj-done') as GeoJSONSource | undefined
       src?.setData({
@@ -185,13 +223,38 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     holderRef.current?.style.setProperty('--lj-ms', String(markerScale(map, legMode, followRef.current)))
     const west = p.bearing > 180
     setShown(s => (s.leg === p.legIndex && s.west === west ? s : { leg: p.legIndex, west }))
-    if (camera && followRef.current && !map.isMoving()) {
+    if (camera && followRef.current && !map.isMoving() && !use3dRef.current) {
       const want = followZoom(map, legMode, p.lon, p.lat)
       // drift the zoom as coasts approach or recede, unless the reader chose a zoom
       if (!gliding && !userZoomRef.current && Math.abs(want - map.getZoom()) > 0.7) map.easeTo({ center: [p.lon, p.lat], zoom: want, duration: 2600 })
       else map.jumpTo({ center: [p.lon, p.lat] })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [journey])
+
+  /** Fly down to the letter: tilted behind a 3D courier, or straight above it. */
+  const flyFollow = (map: MlMap, duration: number) => {
+    const km = shownKm.current
+    const p = pointAtKm(journey, km)
+    const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
+    const cam = camRef.current
+    cam.zoomOff = 0
+    cam.blend0 = performance.now() + duration
+    if (layerRef.current && !layerRef.current.failed && HAS_3D[mode]) {
+      const c = chaseRef.current
+      const h = map.getContainer().clientHeight
+      const b = chordBearing(journey, km, (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000)
+      const opts = { center: [p.lon, p.lat] as LngLatLike, zoom: CHASE[mode].zoom - (c ? 0 : 0.5), pitch: c ? CHASE[mode].pitch : 0, bearing: c ? b + CHASE_SKEW : 0, padding: { top: c ? h * CHASE_PAD : 0, bottom: 0, left: 0, right: 0 } }
+      if (duration <= 0) map.jumpTo(opts)
+      else map.flyTo({ ...opts, duration, curve: 1.3, essential: true })
+      kickRef.current()
+      return
+    }
+    const zoom = Math.max(map.getZoom(), followZoom(map, mode, p.lon, p.lat))
+    const flat = { pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } }
+    if (duration <= 0) map.jumpTo({ center: [p.lon, p.lat], zoom, ...flat })
+    else map.flyTo({ center: [p.lon, p.lat], zoom, ...flat, duration, curve: 1.3, essential: true })
+  }
 
   // ── create the map ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -210,7 +273,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
         attributionControl: { compact: true },
         maxPitch: 0,
         dragRotate: false,
-        pitchWithRotate: false,
+        pitchWithRotate: true,
         touchPitch: false,
         renderWorldCopies: true,
         fadeDuration: 250,
@@ -236,7 +299,12 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     holderRef.current = holder
     setMarkerEl(holder)
     // the sprite grows as the map closes in, and the trail keeps its length on screen
+    let trailZoom = -1
     map.on('zoom', () => {
+      kick()
+      const z = map.getZoom()
+      if (Math.abs(z - trailZoom) < 0.04) return
+      trailZoom = z
       const p = pointAtKm(journey, shownKm.current)
       const mode = journey.legs[p.legIndex]?.mode ?? 'foot'
       holder.style.setProperty('--lj-ms', String(markerScale(map, mode, followRef.current)))
@@ -244,14 +312,107 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const c = trailCoords(journey, shownKm.current, map)
       ;(map.getSource('lj-trail') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: c.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }] : [] })
     })
-    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => { onScreen.current = es[es.length - 1].isIntersecting }) : null
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => { onScreen.current = es[es.length - 1].isIntersecting; kick() }) : null
     io?.observe(el)
+
+    // ── every frame while the 3D courier is on: its position, the pin, and the camera riding with it ──
+    let raf = 0
+    const setOn = (on: boolean) => {
+      if (on === use3dRef.current) return
+      use3dRef.current = on
+      holder.classList.toggle('lj-3d', on)
+      setUse3d(on)
+    }
+    const followCamera = (ts: number, km: number, p: { lon: number; lat: number }, mode: TransportId) => {
+      const cam = camRef.current
+      const dt = cam.last && ts - cam.last < 400 ? (ts - cam.last) / 1000 : 0.016
+      cam.last = ts
+      const k = (tau: number) => 1 - Math.exp(-dt / tau)
+      const c = chaseRef.current
+      const span = (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000
+      const b0 = map.getBearing(), p0 = map.getPitch(), z0 = map.getZoom()
+      const bearing = b0 + angDiff(b0, c ? chordBearing(journey, km, span) + CHASE_SKEW : 0) * k(1.1)
+      const pitch = p0 + ((c ? CHASE[mode].pitch : 0) - p0) * k(0.8)
+      const zoom = z0 + (CHASE[mode].zoom - (c ? 0 : 0.5) + cam.zoomOff - z0) * k(0.8)
+      // after a flight, a toggle or a pause, slide onto the courier instead of snapping
+      const blend = smooth01((ts - cam.blend0) / 1500)
+      const cen = map.getCenter()
+      const f = blend >= 1 ? 1 : Math.max(k(0.3), blend * blend)
+      const lon = cen.lng + (p.lon - cen.lng) * f, lat = cen.lat + (p.lat - cen.lat) * f
+      const h = map.getContainer().clientHeight
+      map.jumpTo({ center: [lon, lat], bearing, pitch, zoom, padding: { top: c ? h * CHASE_PAD : 0, bottom: 0, left: 0, right: 0 } })
+    }
+    const tick = (ts: number) => {
+      raf = 0
+      const layer = layerRef.current
+      if (!layer || layer.failed) { setOn(false); return }
+      const km = kmNow(ts)
+      const p = pointAtKm(journey, km)
+      const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
+      const following = followRef.current
+      const on = HAS_3D[mode] && (following || map.getZoom() >= min3dZoom(mode))
+      if (on !== use3dRef.current) {
+        setOn(on)
+        if (on) camRef.current.blend0 = ts
+        else {
+          markerRef.current?.setLngLat([p.lon, p.lat])
+          // a ship takes over: back to the flat chart at its usual distance
+          if (following) map.easeTo({ center: [p.lon, p.lat], zoom: followZoom(map, mode, p.lon, p.lat), pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 1800 })
+        }
+      }
+      layer.frame = { km, mode, resting: frameRef.current.resting, night: frameRef.current.night, show: on }
+      if (!on) { map.triggerRepaint(); return }
+      markerRef.current?.setLngLat([p.lon, p.lat])
+      if (following && !map.isMoving()) followCamera(ts, km, p, mode)
+      map.triggerRepaint()
+      if (onScreen.current && !document.hidden) raf = requestAnimationFrame(tick)
+    }
+    const kick = () => { if (!raf && layerRef.current && !layerRef.current.failed) raf = requestAnimationFrame(tick) }
+    kickRef.current = kick
+    document.addEventListener('visibilitychange', kick)
+
+    // a hand on the map pauses the following; after a few quiet seconds the camera comes back to the courier
+    let resumeTimer = 0
+    const resume = () => {
+      resumeTimer = 0
+      const cam = camRef.current
+      if (!cam.resume || viewRef.current !== 'free' || !mapRef.current) return
+      if (map.isMoving() || performance.now() - cam.userAt < 5000) { resumeTimer = window.setTimeout(resume, 800); return }
+      cam.resume = false
+      cam.blend0 = performance.now()
+      followRef.current = true
+      viewRef.current = 'follow'
+      setView('follow')
+      kick()
+    }
+    const stopFollow = () => {
+      const cam = camRef.current
+      cam.userAt = performance.now()
+      if (!followRef.current) return
+      followRef.current = false; viewRef.current = 'free'; setView('free')
+      if (use3dRef.current) {
+        cam.resume = true
+        clearTimeout(resumeTimer)
+        resumeTimer = window.setTimeout(resume, 5000)
+      }
+    }
+    const byHand = (e: unknown) => !!(e as { originalEvent?: unknown }).originalEvent
+    map.on('dragstart', stopFollow)
+    map.on('rotatestart', e => { if (byHand(e)) stopFollow() })
+    map.on('pitchstart', e => { if (byHand(e)) stopFollow() })
+    map.on('move', e => { if (byHand(e)) camRef.current.userAt = performance.now() })
+    map.on('zoomstart', e => { if (byHand(e)) { userZoomRef.current = true; camRef.current.userAt = performance.now() } })
+    map.on('zoomend', e => {
+      if (!byHand(e) || !use3dRef.current) return
+      // the reader's own distance is kept while following
+      const p = pointAtKm(journey, shownKm.current)
+      const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
+      camRef.current.zoomOff = Math.max(-4, Math.min(2.5, map.getZoom() - (CHASE[mode].zoom - (chaseRef.current ? 0 : 0.5))))
+    })
+    map.on('rotate', () => { const c = compassRef.current; if (c) c.style.rotate = `${-map.getBearing()}deg` })
 
     let introTimer = 0
     let antsTimer = 0
-    const stopFollow = () => { followRef.current = false; viewRef.current = 'free'; setView('free') }
-    map.on('dragstart', stopFollow)
-    map.on('zoomstart', e => { if ((e as { originalEvent?: unknown }).originalEvent) userZoomRef.current = true })
 
     map.on('load', () => {
       const legFeatures = journey.legs.map((l, i) => ({
@@ -309,21 +470,43 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       })
       readyRef.current = true
       apply(shownKm.current, false)
+
+      // the 3D couriers (three.js loads only now, and never for readers who asked for less motion)
+      if (!reducedMotion()) {
+        try {
+          const firstLabel = map.getStyle().layers.find(l => l.type === 'symbol')?.id
+          map.addLayer(buildingExtrusion(), firstLabel)
+        } catch { /* flat buildings are fine */ }
+        import('./courier3d/layer').then(m => {
+          if (mapRef.current !== map) return
+          const layer = new m.CourierLayer(journey, () => {
+            setOn(false)
+            setHas3d(false)
+            markerRef.current?.setLngLat([pointAtKm(journey, shownKm.current).lon, pointAtKm(journey, shownKm.current).lat])
+            if (followRef.current) map.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 800 })
+          })
+          map.addLayer(layer)
+          layerRef.current = layer
+          if (import.meta.env.DEV) (window as unknown as { __ljCourier?: CourierLayer }).__ljCourier = layer
+          map.setMaxPitch(68)
+          map.dragRotate.enable()
+          map.touchZoomRotate.enableRotation()
+          map.touchPitch.enable()
+          map.keyboard.enableRotation()
+          setHas3d(true)
+          kick()
+        }).catch(e => console.warn('[lontano] 3D couriers not loaded', e))
+      }
       // on a phone the open attribution would cover half the map: start it folded (the "i" unfolds it)
       if (small) el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
 
       // the cinematic opening: the whole route first, then down to the letter
       introTimer = window.setTimeout(() => {
         if (viewRef.current !== 'intro') return
-        const km = targetRef.current
-        const p = pointAtKm(journey, km)
-        const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
         followRef.current = true
         viewRef.current = 'follow'
         setView('follow')
-        const zoom = Math.max(map.getZoom(), followZoom(map, mode, p.lon, p.lat))
-        if (reducedMotion()) map.jumpTo({ center: [p.lon, p.lat], zoom })
-        else map.flyTo({ center: [p.lon, p.lat], zoom, duration: 5200, curve: 1.3, essential: true })
+        flyFollow(map, reducedMotion() ? 0 : 5200)
       }, 1700)
 
       if (!reducedMotion()) {
@@ -338,7 +521,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
 
     // keep following once a flight ends
     map.on('moveend', () => {
-      if (followRef.current) {
+      if (followRef.current && !use3dRef.current) {
         const p = pointAtKm(journey, shownKm.current)
         const c = map.getCenter()
         if (Math.abs(c.lng - p.lon) > 1e-4 || Math.abs(c.lat - p.lat) > 1e-4) map.jumpTo({ center: [p.lon, p.lat] })
@@ -348,7 +531,21 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => map.resize()) : null
     ro?.observe(el)
 
+    // a rebuilt style loses the custom layer: put it back
+    map.on('style.load', () => {
+      const layer = layerRef.current
+      if (layer && !layer.failed && !map.getLayer(layer.id)) map.addLayer(layer)
+    })
+
     return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(resumeTimer)
+      document.removeEventListener('visibilitychange', kick)
+      kickRef.current = () => {}
+      layerRef.current = null
+      use3dRef.current = false
+      setUse3d(false)
+      setHas3d(false)
       clearTimeout(introTimer)
       clearInterval(antsTimer)
       cancelAnimationFrame(animRef.current)
@@ -404,20 +601,20 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     viewRef.current = v
     followRef.current = v === 'follow'
     userZoomRef.current = false
+    camRef.current.resume = false
     const quick = reducedMotion()
+    if (v !== 'follow') map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 })
     if (v === 'whole') {
       const small = map.getContainer().clientWidth < 520
-      map.fitBounds(bounds, { padding: small ? { top: 78, bottom: 36, left: 34, right: 34 } : { top: 110, bottom: 60, left: 70, right: 70 }, maxZoom: 11, duration: quick ? 0 : 2200 })
+      map.fitBounds(bounds, { padding: small ? { top: 78, bottom: 36, left: 34, right: 34 } : { top: 110, bottom: 60, left: 70, right: 70 }, maxZoom: 11, pitch: 0, bearing: 0, duration: quick ? 0 : 2200 })
     } else if (v === 'follow') {
-      const p = pointAtKm(journey, shownKm.current)
-      const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
-      map.flyTo({ center: [p.lon, p.lat], zoom: followZoom(map, mode, p.lon, p.lat), duration: quick ? 0 : 2600, essential: true })
+      flyFollow(map, quick ? 0 : 2600)
     } else if (v === 'origin' || v === 'destination') {
       const first = journey.legs[0], last = journey.legs[journey.legs.length - 1]
       const c = v === 'origin'
         ? (first?.coords[0] ?? [from.place.lon, from.place.lat])
         : (last?.coords[last.coords.length - 1] ?? [to.place.lon, to.place.lat])
-      map.flyTo({ center: c as LngLatLike, zoom: 11, duration: quick ? 0 : 3200, essential: true })
+      map.flyTo({ center: c as LngLatLike, zoom: 11, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: quick ? 0 : 3200, essential: true })
     }
   }
 
@@ -449,6 +646,15 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const chosen = TRANSPORTS[letter.transport]
   const ChosenIcon = chosen.icon
   const notStarted = elapsed < 0
+  frameRef.current = { resting: arrived || notStarted, night }
+  const pickChase = (on: boolean) => {
+    setChase(on)
+    chaseRef.current = on
+    saveChase(on)
+    camRef.current.zoomOff = 0
+    camRef.current.blend0 = performance.now()
+    kickRef.current()
+  }
 
   return (
     <div className="lj-root">
@@ -476,7 +682,14 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
               <span className="lj-cartouche-sub"><ChosenIcon size={15} /> {t(chosen.nameKey)}</span>
             </div>
 
-            <CompassRose />
+            <CompassRose ref={compassRef} />
+
+            {has3d && use3d && view === 'follow' && (
+              <div className="lj-camtoggle" role="group" aria-label={t('journey.c3d.view')}>
+                <button type="button" aria-pressed={chase} title={t('journey.c3d.chaseTitle')} onClick={() => pickChase(true)}>{t('journey.c3d.chase')}</button>
+                <button type="button" aria-pressed={!chase} title={t('journey.c3d.aboveTitle')} onClick={() => pickChase(false)}>{t('journey.c3d.above')}</button>
+              </div>
+            )}
 
             <div className="lj-sky" title={t('journey.map.solar')}>
               {phase === 'night' || (phase !== 'day' && night > 0.5) ? <MoonGlyph /> : <SunGlyph low={phase !== 'day'} />}
@@ -626,7 +839,7 @@ function LetterMarker({ mode, west, resting, night }: { mode: TransportId; west:
   )
 }
 
-function CompassRose() {
+function CompassRose({ ref }: { ref?: Ref<SVGSVGElement> }) {
   const pts = (r1: number, r2: number, n: number, off = 0) =>
     Array.from({ length: n }, (_, i) => {
       const a = ((i * 360) / n + off) * (Math.PI / 180)
@@ -635,7 +848,7 @@ function CompassRose() {
     })
   const main = pts(34, 7, 4), minor = pts(22, 6, 4, 45)
   return (
-    <svg className="lj-compass" viewBox="-50 -50 100 100" aria-hidden="true">
+    <svg ref={ref} className="lj-compass" viewBox="-50 -50 100 100" aria-hidden="true">
       <circle r="38" className="ring" /><circle r="30" className="ring thin" />
       {Array.from({ length: 32 }, (_, i) => <path key={i} className="tickmark" d="M0 -38V-35" transform={`rotate(${i * 11.25})`} />)}
       {minor.map((d, i) => <g key={'m' + i}><path d={d.split(' M')[0]} className="dark" /><path d={'M' + d.split(' M')[1]} className="light" /></g>)}

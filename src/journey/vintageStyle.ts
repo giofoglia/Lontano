@@ -244,3 +244,20 @@ export function vintageStyle(lang: Lang): StyleSpecification {
     layers,
   }
 }
+
+/**
+ * Low antique blocks for the towns at street level, under the 3D couriers: the OpenMapTiles `building` layer
+ * raised to its `render_height` (kept modest so the lettering stays readable), in the paper tones of the flat buildings.
+ */
+export function buildingExtrusion(): LayerSpecification {
+  return {
+    id: 'building-3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14.6,
+    paint: {
+      'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 8], 0, '#dcc79c', 30, '#cdb488'],
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.6, ['*', 0.8, ['min', 60, ['coalesce', ['get', 'render_height'], 8]]]],
+      'fill-extrusion-base': ['*', 0.8, ['min', 60, ['coalesce', ['get', 'render_min_height'], 0]]],
+      'fill-extrusion-opacity': 0.82,
+      'fill-extrusion-vertical-gradient': true,
+    },
+  }
+}

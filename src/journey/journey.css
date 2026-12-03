@@ -121,11 +121,29 @@
 .lj-controls button.is-on { background: var(--lj-wax); color: #f8ecd6; border-color: var(--lj-wax-dark); }
 .lj-controls button:focus-visible { outline: 2px solid var(--lj-brass); outline-offset: 2px; }
 .lj-controls button:disabled { opacity: .5; cursor: default; }
+/* ── 3D courier: the sprite steps aside (the pin stays), and the little camera switch under the compass ── */
+.lj-3d .lj-letter-scale { display: none; }
+.lj-3d .lj-letter-pulse { animation: none; opacity: 0; }
+.lj-camtoggle {
+  position: absolute; z-index: 6; top: 104px; right: 14px; display: flex; flex-direction: column;
+  border: 1px solid var(--lj-ink); box-shadow: 1px 2px 0 rgba(46,33,24,.18); background: rgba(246,236,212,.92);
+}
+.lj-camtoggle button {
+  font-family: var(--lj-display); font-size: 12.5px; letter-spacing: .06em; color: var(--lj-ink); line-height: 1;
+  min-width: 64px; min-height: 32px; padding: 6px 8px; border: 0; background: transparent; cursor: pointer;
+}
+.lj-camtoggle button + button { border-top: 1px solid rgba(58,42,28,.45); }
+.lj-camtoggle button[aria-pressed="true"] { background: var(--lj-wax); color: #f8ecd6; }
+.lj-camtoggle button:focus-visible { outline: 2px solid var(--lj-brass); outline-offset: 1px; }
+.lj-compass { transition: none; }
+
 @container (max-width: 520px) {
   .lj-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lj-controls button { font-size: 13.5px; }
   .lj-compass { width: 62px; height: 62px; top: 8px; right: 8px; }
   .lj-cartouche { top: 10px; left: 10px; max-width: calc(100% - 84px); padding: 6px 14px 7px; }
   .lj-sky { left: 10px; bottom: 10px; }
+  .lj-camtoggle { top: 76px; right: 8px; }
+  .lj-camtoggle button { min-width: 58px; min-height: 30px; font-size: 12px; }
   .lj-sky-label { font-size: 10.5px; }
   .lj-wb-title { font-size: 20px; letter-spacing: .05em; }
   .lj-waybill { padding: 16px 14px 18px; }

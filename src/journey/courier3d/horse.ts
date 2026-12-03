@@ -178,7 +178,7 @@ export class Horse {
       b.position.y = 1.15 + go * 0.035 * Math.cos(tau * 2 * (ph - 0.08)) + (1 - go) * 0.004 * idle
     }
     const nod = gal ? Math.sin(tau * (ph - 0.3)) : Math.sin(tau * 2 * (ph - 0.2))
-    this.neck.rotation.z = rad(mix(4 + 2.5 * idle, (gal ? -30 : -10) + (gal ? 7 : 3) * nod, go))
+    this.neck.rotation.z = rad(mix(4 + 2.5 * idle, (gal ? -19 : -8) + (gal ? 7 : 3) * nod, go))
     this.head.rotation.z = rad(mix(-12 - 2 * idle, (gal ? 12 : -8) - (gal ? 5 : 2) * nod, go))
     this.ears.rotation.z = rad(mix(6 * Math.max(0, Math.sin(t * 0.6 + seed * 3)) , gal ? -38 : -8, go))
     // tail: hangs at rest with a lazy swish, streams out behind at the gallop
@@ -197,7 +197,7 @@ export class Horse {
 
 /** dust kicked up behind hooves or wheels */
 export function dustFor(parent: THREE.Object3D, n = 10): Puffs {
-  return new Puffs(n, 0xc9ae80, 0.55, parent)
+  return new Puffs(n, 0xcdb68e, 0.38, parent)
 }
 
 /** The post rider: oxblood coat, tricorn, saddlebags and a lantern at the saddle bow. */
@@ -283,7 +283,7 @@ export function makeHorseRider(): Courier {
   let ph = 0
   const tau = Math.PI * 2
   return {
-    root, px: 40, wheelbase: 1.8, shadow: 'cast',
+    root, px: 60, wheelbase: 1.8, shadow: 'cast', blob: [2.6, 1.1],
     update(p: Pose) {
       ph = (ph + p.dt * 1.75 * (0.25 + 0.75 * p.go)) % 1
       const go = p.go
@@ -303,7 +303,7 @@ export function makeHorseRider(): Courier {
       lamp.set(p.night, p.t)
       dust.feed(p.dt, go > 0.6 ? 7 : 0, () => {
         const z = (Math.random() - 0.5) * 0.5
-        dust.emit([-0.6 - Math.random() * 0.3, 0.08, z], [-1.6 - Math.random(), 0.5 + Math.random() * 0.5, z * 1.5], 0.1 + Math.random() * 0.07, 0.8 + Math.random() * 0.4)
+        dust.emit([-0.6 - Math.random() * 0.3, 0.05, z], [-1.4 - Math.random(), 0.35 + Math.random() * 0.4, z * 1.5], 0.055 + Math.random() * 0.04, 0.7 + Math.random() * 0.3)
       })
       dust.step(p.dt, 1.6)
     },

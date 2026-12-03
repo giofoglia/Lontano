@@ -36,6 +36,7 @@ export class CourierLayer implements CustomLayerInterface {
   private lights: SceneLights
   private models = new Map<TransportId, { c: Courier; hide: THREE.Object3D[] }>()
   private shadowMat: THREE.MeshBasicMaterial
+  private blob: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   private last = 0
   private t = 0
   private heading: number | null = null
@@ -57,18 +58,45 @@ export class CourierLayer implements CustomLayerInterface {
     this.wrap.matrixAutoUpdate = false
     this.wrap.add(this.turner)
     this.scene.add(this.wrap)
+    // a soft patch of shade on the ground under the figure
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 64
+    const g = cv.getContext('2d')
+    if (g) {
+      const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+      grad.addColorStop(0, 'rgba(42,26,12,0.5)'); grad.addColorStop(0.55, 'rgba(42,26,12,0.22)'); grad.addColorStop(1, 'rgba(42,26,12,0)')
+      g.fillStyle = grad; g.fillRect(0, 0, 64, 64)
+    }
+    const tex = new THREE.CanvasTexture(cv)
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }))
+    this.blob.rotation.x = -Math.PI / 2
+    this.blob.position.y = 0.01
+    this.blob.renderOrder = -1
+    this.blob.userData.noShadow = true
+    this.turner.add(this.blob)
     this.shadowMat = new THREE.MeshBasicMaterial({
       color: 0x2a1a0c, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide,
       stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
     })
   }
 
-  onAdd(map: MlMap) { this.map = map }
+  private lost = () => {
+    // the old GL objects died with the context: a fresh renderer uploads everything again
+    this.renderer = null
+    this.vw = this.vh = 0
+  }
+
+  onAdd(map: MlMap) {
+    this.map = map
+    map.on('webglcontextlost', this.lost)
+  }
 
   onRemove() {
+    this.map?.off('webglcontextlost', this.lost)
     for (const m of this.models.values()) disposeTree(m.c.root)
     this.models.clear()
     this.shadowMat.dispose()
+    this.blob.geometry.dispose(); this.blob.material.map?.dispose(); this.blob.material.dispose()
     // the GL context belongs to the map: release three's own objects only
     try { this.renderer?.dispose() } catch { /* context already gone */ }
     this.renderer = null
@@ -93,6 +121,7 @@ export class CourierLayer implements CustomLayerInterface {
       this.turner.add(c.root)
     }
     for (const [k, v] of this.models) v.c.root.visible = k === mode
+    this.blob.scale.set(m.c.blob[0], m.c.blob[1], 1)
     return m
   }
 
@@ -188,10 +217,12 @@ export class CourierLayer implements CustomLayerInterface {
       this.wrap.matrixWorldNeedsUpdate = true
       this.shadowMat.opacity = (model.shadow === 'cast' ? 0.3 : 0.22) * (1 - 0.35 * f.night)
       for (const o of hide) o.visible = false
+      this.blob.visible = false
       this.scene.overrideMaterial = this.shadowMat
       renderer.render(this.scene, this.camera)
       this.scene.overrideMaterial = null
       for (const o of hide) o.visible = true
+      this.blob.visible = true
       // 2. the figure
       this.wrap.matrix.identity()
       this.wrap.matrixWorldNeedsUpdate = true

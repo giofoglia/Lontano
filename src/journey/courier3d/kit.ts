@@ -263,6 +263,8 @@ export interface Courier {
   wheelbase: number
   /** 'cast': slanted shadow of a figure on the ground; 'under': shadow straight below a flyer */
   shadow: 'cast' | 'under'
+  /** length and width (model units) of the soft dark patch on the ground under the figure */
+  blob: [number, number]
   update(p: Pose): void
 }
 
