@@ -28,7 +28,7 @@ registerStrings({
     'journey.leg.pigeon': 'By pigeon from {from} to {to}',
     'journey.leg.airmail': 'By air from {from} to {to}',
 
-    'journey.picker.title': 'Tariff of the posts',
+    'journey.picker.title': 'Tariff of carriers', 'journey.picker.motto': 'Slower is the point', 'journey.picker.notRoute': 'Not on this route',
     'journey.picker.subtitle': '{from} to {to}',
     'journey.picker.choose': 'Choose the two places first.',
     'journey.picker.arrives': 'arrives {date}',
@@ -126,7 +126,7 @@ registerStrings({
     'journey.leg.pigeon': 'Con il piccione da {from} a {to}',
     'journey.leg.airmail': 'In aereo da {from} a {to}',
 
-    'journey.picker.title': 'Tariffario delle poste',
+    'journey.picker.title': 'Tariffario dei corrieri', 'journey.picker.motto': 'La lentezza è il bello', 'journey.picker.notRoute': 'Non su questa rotta',
     'journey.picker.subtitle': 'Da {from} a {to}',
     'journey.picker.choose': 'Scegli prima le due località.',
     'journey.picker.arrives': 'arriva {date}',

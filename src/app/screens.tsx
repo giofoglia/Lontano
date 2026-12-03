@@ -6,9 +6,9 @@ import { useStore, signIn, signOut, bootstrap, checkInvite, acceptInvite, sendLe
 import type { StoredLetter } from '../lib/store'
 import { go } from '../lib/router'
 import { fmtDate, fmtDateShort, fmtDuration, fmtKm } from '../lib/format'
-import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, TRANSPORTS } from '../journey'
+import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, TRANSPORTS } from '../journey'
 import { LetterComposer, LetterView, Envelope } from '../composer'
-import { IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
+import { IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
 
 const useUsers = () => {
   const s = useStore()
@@ -280,8 +280,22 @@ function Legs({ letter: l, from, to, n }: { letter: StoredLetter; from: User; to
 }
 
 /* ---------- Write ---------- */
+function Steps({ n }: { n: number }) {
+  const t = useT()
+  return <div className="steps" aria-label={t('app.write.step', { n: String(n) })}>{[1, 2, 3, 4].map(i => <i key={i} className={i <= n ? 'on' : ''} />)}</div>
+}
+
+/** One line about the correspondence with a friend: who wrote last, what is owed. */
+function correspondence(letters: StoredLetter[], meId: string, u: User, n: number, t: ReturnType<typeof useT>) {
+  const between = letters.filter(l => (l.fromId === meId && l.toId === u.id) || (l.fromId === u.id && l.toId === meId)).sort((a, b) => b.sentAt - a.sentAt)
+  const last = between[0]
+  if (!last) return t('app.write.ctx.none')
+  if (last.fromId === u.id) return last.arrivesAt > n ? t('app.write.ctx.coming', { name: u.name }) : t('app.write.ctx.owe', { name: u.name })
+  return last.arrivesAt > n ? t('app.write.ctx.yoursTravel') : t('app.write.ctx.yours', { d: fmtDateShort(last.sentAt) })
+}
+
 export function Write({ toId }: { toId?: string }) {
-  const t = useT(); const { users, me, byId } = useUsers()
+  const t = useT(); const { users, me, byId, letters } = useUsers(); const n = useNow(30000)
   const to = toId ? byId.get(toId) ?? null : null
   const [design, setDesign] = useState<LetterDesign | null>(null)
   const [step, setStep] = useState<'compose' | 'carrier' | 'sent'>('compose')
@@ -291,26 +305,47 @@ export function Write({ toId }: { toId?: string }) {
   if (!me) return null
 
   if (!to || to.id === me.id) return (
-    <main className="page">
-      <header className="page-head"><h1>{t('app.write.who')}</h1></header>
-      <ul className="people">{users.filter(u => u.id !== me.id).map(u => (
-        <li key={u.id}><a className="person" href={'#/write/' + u.id}>
-          <span className="initial" aria-hidden="true">{u.name[0]}</span>
-          <span><strong>{u.name}</strong><br /><span className="sub">{u.place.name}{u.place.country ? ', ' + u.place.country : ''} · {t('app.write.far', { km: fmtKm(estimateJourney(me.place, u.place, 'pigeon').km) })}</span></span>
-        </a></li>))}</ul>
+    <main className="letter">
+      <header className="lhd">
+        <a className="lhd-back" href="#/" aria-label={t('app.letter.back')}><IconBack /></a>
+        <div className="lhd-ttl"><h1>{t('app.write.whoTitle')}</h1><p>{t('app.write.step', { n: '1' })}</p></div><span />
+        <Steps n={1} />
+      </header>
+      <div className="lbody">
+        <ul className="whom">{users.filter(u => u.id !== me.id).map(u => (
+          <li key={u.id}><a className="whom-card" href={'#/write/' + u.id}>
+            <span className="monogram" aria-hidden="true">{u.name.trim().charAt(0).toUpperCase()}</span>
+            <span className="whom-txt"><b>{u.name}</b>
+              <small>{u.place.name}{u.place.country ? ', ' + u.place.country : ''} · {fmtKm(estimateJourney(me.place, u.place, 'pigeon').km)}</small>
+              <em>{correspondence(letters, me.id, u, n, t)}</em></span>
+            <span className="whom-go" aria-hidden="true"><IconFwd /></span>
+          </a></li>))}</ul>
+        {users.length < 2 && <p className="fine">{t('app.friends.alone')}</p>}
+      </div>
     </main>)
 
   if (step === 'compose') return (
     <LetterComposer sender={me} recipient={to} initial={design ?? undefined}
       onDone={d => { setDesign(d); setStep('carrier'); window.scrollTo(0, 0) }} onCancel={() => go('')} />)
 
-  if (step === 'sent' && sent) return (
-    <main className="page"><div className="sheet sent">
-      <div className="sent-env"><Envelope design={sent.design} from={me} to={to} sealed size="md" postmark={{ place: me.place.name, date: sent.sentAt }} /></div>
-      <h1>{t('app.write.sentTitle')}</h1>
-      <p>{t('app.write.sentLead', { name: to.name, km: fmtKm(sent.journey.totalKm), legs: [...new Set(sent.journey.legs.map(g => t(TRANSPORTS[g.mode].nameKey).toLowerCase()))].join(' + '), d: fmtDate(sent.arrivesAt, true) })}</p>
-      <button className="btn primary" onClick={() => go('letter/' + sent.id)}>{t('app.write.track')}</button>
-    </div></main>)
+  if (step === 'sent' && sent) {
+    const legs = [...new Set(sent.journey.legs.map(g => t(TRANSPORTS[g.mode].nameKey).toLowerCase()))].join(', ')
+    return (
+      <main className="letter">
+        <header className="lhd"><span /><div className="lhd-ttl"><h1>{t('app.write.postedTitle')}</h1><p>{t('app.write.step', { n: '4' })}</p></div><span /><Steps n={4} /></header>
+        <div className="posted">
+          <StampDeco />
+          <div className="posted-env"><Envelope design={sent.design} from={me} to={to} sealed size="md" postmark={{ place: me.place.name, date: sent.sentAt }} /></div>
+          <h2>{t('app.write.sentTitle')}</h2>
+          <p>{t('app.write.sentLead2', { name: to.name, place: to.place.name, km: fmtKm(sent.journey.totalKm), legs })}</p>
+          <div className="posted-when"><small>{t('app.write.expected')}</small><b>{fmtDate(sent.arrivesAt)}</b>{sent.arrivesAt > n && <small>{t('app.write.fromNow', { d: fmtDuration(sent.arrivesAt - n) })}</small>}</div>
+          <div className="posted-btns">
+            <button className="btn primary" onClick={() => go('letter/' + sent.id)}><IconMap />{t('app.write.track')}</button>
+            <a className="btn" href="#/">{t('app.write.toBox')}</a>
+          </div>
+        </div>
+      </main>)
+  }
 
   const send = async () => {
     if (!transport || !design) return
@@ -321,15 +356,21 @@ export function Write({ toId }: { toId?: string }) {
       setSent(letter); setStep('sent'); window.scrollTo(0, 0)
     } catch (e) { console.error(e); setErr(true) } finally { setBusy(false) }
   }
+  const est = transport ? estimateJourney(me.place, to.place, transport) : null
   return (
-    <main className="page">
-      <header className="page-head"><h1>{t('app.write.how')}</h1><p className="sub">{me.place.name} → {to.place.name}</p></header>
-      <p>{t('app.write.howLead')}</p>
-      <TransportPicker from={me.place} to={to.place} value={transport} onChange={setTransport} />
-      {err && <p className="error" role="alert">{t('app.write.failed')}</p>}
-      <div className="row-actions sticky">
-        <button className="btn" onClick={() => setStep('compose')} disabled={busy}>← {t('app.write.edit')}</button>
-        <button className="btn primary" onClick={send} disabled={!transport || busy}>{busy ? t('app.write.planning') : t('app.write.send')}</button>
+    <main className="letter">
+      <header className="lhd">
+        <button className="lhd-back" onClick={() => setStep('compose')} disabled={busy} aria-label={t('app.write.edit')}><IconBack /></button>
+        <div className="lhd-ttl"><h1>{t('app.write.how')}</h1><p>{me.place.name} · {to.place.name}, {fmtKm(estimateJourney(me.place, to.place, 'pigeon').km)}</p></div>
+        <div className="lhd-acts">
+          <button className="btn" onClick={() => setStep('compose')} disabled={busy}><IconBack />{t('app.write.edit')}</button>
+          <button className="btn primary" onClick={send} disabled={!transport || busy}><IconSent />{busy ? t('app.write.planning') : est ? t('app.write.sendIn', { d: roughDuration(est.ms) }) : t('app.write.send')}</button>
+        </div>
+        <Steps n={3} />
+      </header>
+      <div className="lbody carrier">
+        <TransportPicker from={me.place} to={to.place} value={transport} onChange={setTransport} />
+        {err && <p className="error" role="alert">{t('app.write.failed')}</p>}
       </div>
     </main>)
 }

@@ -3,11 +3,12 @@ import './journey.css'
 import type { Place, TransportId } from '../types'
 import { useNow } from '../lib/clock'
 import { useT } from '../lib/i18n'
-import { fmtArrival, fmtKm, roughDuration } from './format'
+import { roughDuration, viewerLocale } from './format'
 import { haversineKm } from './geo'
 import { estimateJourney, isTransportAvailable, preloadRouting } from './routing'
 import { onSeaReady } from './seaGraph'
 import { TRANSPORTS, TRANSPORT_ORDER } from './transports'
+import { CourierSprite } from './sprites'
 
 export interface TransportPickerProps {
   from: Place
@@ -16,7 +17,8 @@ export interface TransportPickerProps {
   onChange: (id: TransportId) => void
 }
 
-/** A vintage tariff board: every way the post can carry the letter, with distance, time and arrival. */
+/** The tariff board of a post office hall: every carrier with its moving illustration, how long it takes and when it arrives.
+ *  One line per carrier on narrow screens, cards four across on wide ones (container query). */
 export function TransportPicker({ from, to, value, onChange }: TransportPickerProps) {
   const t = useT()
   const nowMs = useNow(30000)
@@ -27,40 +29,35 @@ export function TransportPicker({ from, to, value, onChange }: TransportPickerPr
   }, [])
 
   const ok = !!from && !!to
+  const D = 864e5
+  // a compact arrival: "Sun 09:47" when it is within three days, "6 Dec" otherwise
+  const when = (ms: number, fromNow: number) => new Intl.DateTimeFormat(viewerLocale(), fromNow < 3 * D
+    ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }).format(ms)
   const same = ok && haversineKm([from.lon, from.lat], [to.lon, to.lat]) < 0.05
 
   return (
-    <div className="lj-tariff">
-      <div className="lj-tariff-head">
-        <span className="lj-tariff-title">{t('journey.picker.title')}</span>
-        {ok && <span className="lj-tariff-sub">{t('journey.picker.subtitle', { from: from.name, to: to.name })}</span>}
+    <div className="tariff">
+      <div className="tariff-head">
+        <span className="tariff-title">{t('journey.picker.title')}</span>
+        <span className="tariff-sub">{t('journey.picker.motto')}{ok ? ' · ' + t('journey.picker.subtitle', { from: from.name, to: to.name }) : ''}</span>
       </div>
-      {!ok ? <p className="lj-tariff-empty">{t('journey.picker.choose')}</p> : (
-        <div className="lj-tariff-list" role="radiogroup" aria-label={t('journey.picker.title')}>
+      {!ok ? <p className="tariff-empty">{t('journey.picker.choose')}</p> : (
+        <div className="tariff-list" role="radiogroup" aria-label={t('journey.picker.title')}>
           {TRANSPORT_ORDER.map(id => {
             const info = TRANSPORTS[id]
             const available = !same && isTransportAvailable(from, to, id)
             const est = available ? estimateJourney(from, to, id) : null
-            const Icon = info.icon
             return (
               <button key={id} type="button" role="radio" aria-checked={value === id} disabled={!available}
-                className="lj-tariff-row" onClick={() => onChange(id)}>
-                <span className="lj-tariff-icon"><Icon size={34} /></span>
-                <span className="lj-tariff-main">
-                  <span><span className="lj-tariff-name">{t(info.nameKey)}</span><span className="lj-tariff-era">{info.era}</span></span>
-                  <span className="lj-tariff-desc">{t(info.descKey)}</span>
+                className="tariff-row" onClick={() => onChange(id)}>
+                <span className="tariff-art"><CourierSprite mode={id} motion={available ? 'moving' : 'still'} size={46} /></span>
+                <span className="tariff-main">
+                  <b>{t(info.nameKey)}<em>{info.era}</em></b>
+                  <small>{available ? t(info.descKey) : same ? t('journey.picker.samePlace') : t('journey.picker.notRoute')}</small>
                 </span>
-                {est ? (
-                  <span className="lj-tariff-est">
-                    <span className="lj-tariff-time">{t('journey.about', { x: roughDuration(est.ms) })}</span>
-                    <span className="lj-tariff-meta">≈ {fmtKm(Math.round(est.km / 10) * 10 || Math.round(est.km))} km · {t('journey.picker.perDay', { km: fmtKm(info.kmPerDay) })}</span>
-                    <span className="lj-tariff-meta">{t('journey.picker.arrives', { date: fmtArrival(nowMs + est.ms, est.ms) })}</span>
-                  </span>
-                ) : (
-                  <span className="lj-tariff-reason">
-                    {same ? t('journey.picker.samePlace') : t('journey.error.unavailable')}
-                  </span>
-                )}
+                <span className="tariff-eta">
+                  {est ? <><b>{roughDuration(est.ms)}</b><small>{when(nowMs + est.ms, est.ms)}</small></> : <small>{t('journey.picker.notRoute')}</small>}
+                </span>
               </button>
             )
           })}

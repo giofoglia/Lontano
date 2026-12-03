@@ -45,3 +45,5 @@ export const IconFlag = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M6 21V4h11l-2 4 2 4H6" /></svg>)
 export const IconHome = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M4 11 12 4l8 7v9H4z M10 20v-5h4v5" /></svg>)
+export const IconFwd = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M9.5 5.5 16 12l-6.5 6.5" strokeWidth="1.8" /></svg>)
