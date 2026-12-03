@@ -1,0 +1,38 @@
+/* ---------- the pen tray: a baize-lined wooden well holding four instruments ---------- */
+.pt { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.pt-well { display: flex; gap: 2px; padding: 4px 6px 2px; border-radius: 8px;
+  background: radial-gradient(120% 90% at 50% 0%, #2f5a43, #1b3a2a 70%, #142c20);
+  border: 2px solid #5b3a22; box-shadow: inset 0 2px 6px rgba(0,0,0,.7), inset 0 -1px 0 rgba(255,255,255,.06), 0 1px 0 rgba(255,255,255,.08); }
+.pt-slot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px;
+  width: 74px; height: 52px; padding: 2px 0 3px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; color: #cfe0cf; }
+.pt-art { width: 82px; height: 15px; margin: 0 -4px; transform: rotate(-14deg) translateY(1px); transform-origin: 50% 50%;
+  transition: transform .18s cubic-bezier(.3,1.4,.6,1), filter .18s; overflow: visible; }
+.pt-name { font-family: var(--font-type); font-size: .58rem; letter-spacing: .04em; line-height: 1.1; white-space: nowrap; opacity: .8; }
+.pt-slot:hover .pt-art { transform: rotate(-14deg) translateY(-1.5px); }
+.pt-slot.is-on .pt-art { transform: rotate(-14deg) translateY(-6px) scale(1.06); filter: drop-shadow(0 5px 3px rgba(0,0,0,.55)); }
+.pt-slot.is-on .pt-shadow { opacity: 0; }
+.pt-slot.is-on .pt-name { color: #f3dc9c; opacity: 1; }
+.pt-slot.is-on::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 0; height: 2px; border-radius: 1px; background: #d9b25a; }
+.pt-slot.is-resting .pt-name { color: #f3dc9c; }
+.pt-slot:focus-visible { outline: 2px solid #f3dc9c; outline-offset: -2px; }
+.pt-card { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 8px 3px; border-radius: 3px;
+  background: linear-gradient(#fbf3df, #efe2c2); box-shadow: 0 1px 3px rgba(0,0,0,.5), inset 0 0 0 1px rgba(120,90,50,.25); transform: rotate(-.6deg); }
+.pt-card-name { font-family: var(--font-type); font-size: .6rem; letter-spacing: .06em; text-transform: uppercase; color: #6b5640; }
+.pt-sample { display: block; mix-blend-mode: multiply; }
+.pt-sizes button { min-width: 36px; padding: 0 .35rem; }
+.pt-dot { display: block; border-radius: 50%; background: currentColor; }
+@media (max-width: 520px) {
+  /* on a phone the tray's parts flow into the toolbar: mode, sample and size; the instruments; the corrections */
+  .pt { display: contents; }
+  .pt-well { order: 2; padding: 3px 3px 1px; width: 100%; justify-content: space-between; box-sizing: border-box; }
+  .pt-fix { order: 3; }
+  .lc-tray > .pt ~ .lc-tray-count { order: 3; }
+  .pt-slot { flex: 1; width: auto; min-width: 0; height: 46px; }
+  .pt-art { width: 70px; }
+  .pt-name { font-size: .52rem; }
+  .pt-card { padding: 1px 6px 2px; }
+  .pt-card .pt-sample { width: 104px !important; height: 27px !important; }
+  .pt-sizes button { min-width: 34px; }
+  .lc-seg.pt-fix button { min-width: 36px; padding: 0 .3rem; }
+}
+@media (prefers-reduced-motion: reduce) { .pt-art { transition: none; } }

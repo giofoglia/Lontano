@@ -92,7 +92,7 @@ export function PenTray({ tool, onTool, pen, size, onSize, inkColor, canUndo, ca
           const long = t((pencil ? 'composer.pen.grade.' : 'composer.pen.size.') + i)
           return (
             <button key={i} type="button" aria-pressed={size === i} aria-label={long} title={long} onClick={() => onSize(i)}>
-              {pencil ? GRADES[i] : <span className="pt-dot" aria-hidden="true" style={{ width: 3 + i * 3, height: 3 + i * 3 }} />}
+              {pencil ? GRADES[i] : <i className="pt-dot" aria-hidden="true" style={{ width: 3 + i * 3, height: 3 + i * 3 }} />}
             </button>
           )
         })}

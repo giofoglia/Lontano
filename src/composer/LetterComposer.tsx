@@ -20,10 +20,11 @@ import { clearDraft, loadDraft, saveDraft } from './draft'
 import type { Draft } from './draft'
 import { fileToPhoto, sepiaPhoto } from './photo'
 import { SealingStep } from './sealing/SealingStep'
+import { PenTray, usePenPrefs } from './pens'
+import type { ToolId } from './pens'
 
 export const MAX_ATTACHMENTS = 4
 const FONT_MIN = 18, FONT_MAX = 36
-const NIBS = [1.4, 2.4, 3.8, 6]
 
 export function defaultDesign(sender: User): LetterDesign {
   return {
@@ -130,15 +131,15 @@ interface DeskProps {
   design: LetterDesign
   update: (fn: (d: LetterDesign) => LetterDesign) => void
   drawing: boolean
-  tool: 'pen' | 'eraser'
-  nib: number
+  tool: ToolId | 'eraser'
+  size: number
   extraH: number
   drawRef: RefObject<DrawingHandle | null>
   onDrawState: (s: DrawingState) => void
   recipient: User | null
 }
 
-function DeskSheet({ design, update, drawing, tool, nib, extraH, drawRef, onDrawState, recipient }: DeskProps) {
+function DeskSheet({ design, update, drawing, tool, size, extraH, drawRef, onDrawState, recipient }: DeskProps) {
   const t = useT()
   const m = useTextMetrics(design)
   const mirror = useRef<HTMLDivElement>(null)
@@ -172,7 +173,7 @@ function DeskSheet({ design, update, drawing, tool, nib, extraH, drawRef, onDraw
           aria-label={t('composer.write.textLabel')}
           spellCheck={false} autoCapitalize="sentences" tabIndex={drawing ? -1 : 0}
         />
-        <DrawingCanvas ref={drawRef} height={height} active={drawing} tool={tool} color={design.inkColor} nib={nib} base={base}
+        <DrawingCanvas ref={drawRef} height={height} active={drawing} tool={tool} color={design.inkColor} size={size} base={base}
           blend={m.darkPaper ? 'normal' : 'multiply'} label={t('composer.draw.canvasLabel')} onChange={onDraw} onState={onDrawState} />
       </PaperSheet>
     </SheetStage>
@@ -187,8 +188,9 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const [sepia, setSepia] = useState<Record<string, boolean>>(() => draft?.sepia ?? {})
   const [step, setStep] = useState(0)
   const [mode, setMode] = useState<'type' | 'draw'>('type')
-  const [tool, setTool] = useState<'pen' | 'eraser'>('pen')
-  const [nib, setNib] = useState(NIBS[1])
+  const pen = usePenPrefs()
+  const [erasing, setErasing] = useState(false)
+  const tool: ToolId | 'eraser' = erasing ? 'eraser' : pen.tool
   const [extraH, setExtraH] = useState(0)
   const [drawState, setDrawState] = useState<DrawingState>({ canUndo: false, canRedo: false, empty: !design.drawing })
   const [saved, setSaved] = useState(!!draft)
@@ -454,19 +456,10 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
           </div>
           {mode === 'draw' && (
             <>
-              <div className="lc-seg is-nibs" role="group" aria-label={t('composer.draw.nib')}>
-                {NIBS.map((n, i) => (
-                  <button key={n} type="button" aria-pressed={tool === 'pen' && nib === n} aria-label={t('composer.draw.nibN', { n: i + 1 })} title={t('composer.draw.nibN', { n: i + 1 })} onClick={() => { setNib(n); setTool('pen') }}>
-                    <span className="lc-nibdot" style={{ width: n * 2.2 + 2, height: n * 2.2 + 2, background: design.inkColor }} />
-                  </button>
-                ))}
-              </div>
-              <div className="lc-seg" role="group" aria-label={t('composer.draw.tools')}>
-                <button type="button" aria-pressed={tool === 'eraser'} aria-label={t('composer.draw.eraser')} title={t('composer.draw.eraser')} onClick={() => setTool(tool === 'eraser' ? 'pen' : 'eraser')}>{Icon.eraser}</button>
-                <button type="button" disabled={!drawState.canUndo} aria-label={t('composer.draw.undo')} title={t('composer.draw.undo')} onClick={() => drawRef.current?.undo()}>{Icon.undo}</button>
-                <button type="button" disabled={!drawState.canRedo} aria-label={t('composer.draw.redo')} title={t('composer.draw.redo')} onClick={() => drawRef.current?.redo()}>{Icon.redo}</button>
-                <button type="button" disabled={drawState.empty} aria-label={t('composer.draw.clear')} title={t('composer.draw.clear')} onClick={() => drawRef.current?.clear()}>{Icon.clear}</button>
-              </div>
+              <PenTray tool={tool} pen={pen.tool} onTool={x => { if (x === 'eraser') setErasing(true); else { setErasing(false); pen.setTool(x) } }}
+                size={pen.size} onSize={pen.setSize} inkColor={design.inkColor}
+                canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
+                onUndo={() => drawRef.current?.undo()} onRedo={() => drawRef.current?.redo()} onClear={() => drawRef.current?.clear()} />
             </>
           )}
           <span className="lc-tray-count">{t(words === 1 ? 'composer.words.one' : 'composer.words', { n: words })}</span>
@@ -478,7 +471,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
           <div className="lc-desk-main">
             {step === 1 && mode === 'draw' && <p className="lc-desk-note">{t('composer.draw.hint')}</p>}
             <div className="lc-desk-sheet">
-              <DeskSheet design={design} update={update} drawing={step === 1 && mode === 'draw'} tool={tool} nib={nib} extraH={extraH} drawRef={drawRef} onDrawState={setDrawState} recipient={recipient} />
+              <DeskSheet design={design} update={update} drawing={step === 1 && mode === 'draw'} tool={tool} size={pen.size} extraH={extraH} drawRef={drawRef} onDrawState={setDrawState} recipient={recipient} />
             </div>
             <div className="lc-desk-under">
               <button type="button" className="lc-link is-light" onClick={() => setExtraH(h => h + PAGE_STEP)}>{t('composer.write.morePaper')}</button>
