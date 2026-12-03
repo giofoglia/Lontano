@@ -39,3 +39,9 @@ export function PlainEnvelope({ travelling }: { travelling?: boolean }) {
           </>}
     </svg>)
 }
+export const IconMap = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5M15 6.5V20" /></svg>)
+export const IconFlag = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M6 21V4h11l-2 4 2 4H6" /></svg>)
+export const IconHome = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 11 12 4l8 7v9H4z M10 20v-5h4v5" /></svg>)
