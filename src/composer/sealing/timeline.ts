@@ -227,7 +227,12 @@ export class Director {
     return null
   }
 
-  step(dt: number) {
+  /**
+   * `dt` is the (capped) frame time that drives the show; `real` is the true time since the last frame,
+   * used for what the user feels directly: how long the seal has been held and how long a gate has waited.
+   */
+  step(dt: number, real = dt) {
+    real = Math.min(0.25, Math.max(dt, real))
     this.wall += dt
     if (this.frozen || this.done) return
     const s = this.s
@@ -253,7 +258,11 @@ export class Director {
     } else if (gate === 'drip') {
       // a drop that has started always finishes; a new one only starts for a hold or a tap
       const more = dropsStarted(s) < DROPS
-      if (!auto && more && !mine && !inDrop(s) && dropsStarted(s) >= this.dropsWanted) { ns = s; waiting = 'drip' }
+      const started = dropsStarted(s)
+      if (!auto && more && !mine && started >= this.dropsWanted) {
+        if (inDrop(s)) ns = Math.min(ns, dropStart(started)) // finish this drop, but do not start the next
+        else { ns = s; waiting = 'drip' }
+      }
     } else if (gate === 'press') {
       if (!this.pressed) {
         if (auto || mine) {
@@ -265,7 +274,7 @@ export class Director {
           waiting = 'press'
         }
       } else {
-        this.hold += dt
+        this.hold += real
         ns = s
         if (auto) {
           this.depth = 0.5 + 0.5 * clamp01(this.hold / HOLD_FULL)
@@ -274,7 +283,7 @@ export class Director {
           this.depth = 0.5 + 0.5 * clamp01(this.hold / HOLD_FULL)
         } else {
           this.letGo = true
-          this.dwell += dt
+          this.dwell += real
           if (this.dwell >= DWELL) { this.released = true; ns = s + dt }
         }
       }
@@ -286,7 +295,7 @@ export class Director {
     if (!this.pressed && ns > TL.plungeB) ns = TL.plungeB
     if (this.pressed && !this.released && ns > TL.plungeB) ns = TL.plungeB
     this.s = ns
-    if (waiting) this.waited += dt; else this.waited = 0
+    if (waiting) this.waited += real; else this.waited = 0
     this.emit(waiting, mine)
     if (ns >= TL.end) {
       this.s = TL.end

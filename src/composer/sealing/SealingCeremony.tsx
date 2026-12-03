@@ -98,7 +98,7 @@ export function SealingCeremony({ design, sender, recipient, onSealed, autoPlay 
       if (!scene || cancelled) return
       const raw = lastT ? (now - lastT) / 1000 : 0
       lastT = now
-      director.step(Math.min(0.05, raw))
+      director.step(Math.min(0.05, raw), raw)
       frames++
       // once sealed only the flame moves: half rate is plenty
       if (!director.done || frames % 2 === 0) {
