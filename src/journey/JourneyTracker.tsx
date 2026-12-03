@@ -60,7 +60,7 @@ function followZoom(map: MlMap, mode: TransportId, lon: number, lat: number): nu
 /** The chase view: the map tilted this far, the courier this far below the middle of the map. */
 const CHASE_PAD = 0.2
 /** the chase camera looks a little across the courier's path, for a three-quarter view of the figure */
-const CHASE_SKEW = 12
+const CHASE_SKEW = 18
 const CAM_KEY = 'lontano.courierView'
 function savedChase(): boolean {
   try { return localStorage.getItem(CAM_KEY) !== 'above' } catch { return true }
@@ -479,15 +479,29 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
         } catch { /* flat buildings are fine */ }
         import('./courier3d/layer').then(m => {
           if (mapRef.current !== map) return
-          const layer = new m.CourierLayer(journey, () => {
+          const onFail = () => {
             setOn(false)
             setHas3d(false)
-            markerRef.current?.setLngLat([pointAtKm(journey, shownKm.current).lon, pointAtKm(journey, shownKm.current).lat])
+            const p = pointAtKm(journey, shownKm.current)
+            markerRef.current?.setLngLat([p.lon, p.lat])
             if (followRef.current) map.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 800 })
-          })
-          map.addLayer(layer)
-          layerRef.current = layer
-          if (import.meta.env.DEV) (window as unknown as { __ljCourier?: CourierLayer }).__ljCourier = layer
+          }
+          const install = () => {
+            const layer = new m.CourierLayer(journey, onFail)
+            map.addLayer(layer)
+            layerRef.current = layer
+          }
+          install()
+          // MapLibre cannot bring a custom layer back after the GPU context was lost: a fresh one takes its place
+          const reinstall = () => {
+            const old = layerRef.current
+            if (!old || old.failed || mapRef.current !== map) return
+            if (!map.isStyleLoaded()) { setTimeout(reinstall, 250); return }
+            try { if (map.getLayer(old.id)) map.removeLayer(old.id) } catch { /* already gone */ }
+            install()
+            kick()
+          }
+          map.on('webglcontextrestored', reinstall)
           map.setMaxPitch(68)
           map.dragRotate.enable()
           map.touchZoomRotate.enableRotation()
@@ -646,7 +660,8 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const chosen = TRANSPORTS[letter.transport]
   const ChosenIcon = chosen.icon
   const notStarted = elapsed < 0
-  frameRef.current = { resting: arrived || notStarted, night }
+  const resting = arrived || notStarted
+  useEffect(() => { frameRef.current = { resting, night } }, [resting, night])
   const pickChase = (on: boolean) => {
     setChase(on)
     chaseRef.current = on

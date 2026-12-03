@@ -237,5 +237,3 @@ export class CourierLayer implements CustomLayerInterface {
   }
 }
 
-export { buildCourier } from './models'
-export { addLights } from './kit'
