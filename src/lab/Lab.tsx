@@ -10,6 +10,10 @@ import {
   LetterComposer, LetterView, Envelope, defaultDesign, PAPERS, INKS, FONTS, STAMPS, Stamp, ENVELOPE_STYLES,
   SEAL_EMBLEMS, WAX_COLORS, WaxSeal, KEEPSAKES, KeepsakeArt, MAX_ATTACHMENTS,
 } from '../composer'
+import { stampsBySeries } from '../composer/stamps'
+import { SEAL_TRIMS, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealTrim } from '../composer/seals'
+import type { SealTrim } from '../composer/seals'
+import { keepsakesByGroup } from '../composer/keepsakes'
 import { SealingReplay } from '../composer/sealing/SealingReplay'
 import './lab.css'
 
@@ -226,14 +230,18 @@ function Stationery({ me, friend, design, setDesign }: { me: User; friend: User;
               <div className="lab-chips">{ENVELOPE_STYLES.filter(s => s.family === fam).map(s => <button key={s.id} className={'chip' + (env.styleId === s.id ? ' on' : '')} onClick={() => setEnv({ styleId: s.id, color: s.color })}><span className="swatch" style={{ background: s.color }} />{t(s.nameKey)}</button>)}</div></div>)}
             <div className="lab-chips"><label className="chip"><input type="color" value={env.color} onChange={e => setEnv({ color: e.target.value })} /> Colour</label></div></section>
           <section className="sheet"><h2>Stamp <span className="count">{STAMPS.length}</span></h2>
-            <div className="lab-grid">{STAMPS.map(s => <button key={s.id} className={'tile' + (env.stampId === s.id ? ' on' : '')} onClick={() => setEnv({ stampId: s.id })} title={t(s.nameKey)}><Stamp id={s.id} width={64} /><small>{t(s.nameKey)}</small></button>)}</div></section>
+            {stampsBySeries().map(g => <div key={g.series} className="lab-family"><h3 className="fine">{t(g.nameKey)} ({g.stamps.length})</h3>
+              <div className="lab-grid">{g.stamps.map(s => <button key={s.id} className={'tile' + (env.stampId === s.id ? ' on' : '')} style={s.w > 64 ? { gridColumn: 'span 2' } : undefined} onClick={() => setEnv({ stampId: s.id })} title={t(s.nameKey)}><Stamp id={s.id} width={64} /><small>{t(s.nameKey)}</small></button>)}</div></div>)}</section>
           <section className="sheet"><h2>Wax seal <span className="count">{SEAL_EMBLEMS.length} × {WAX_COLORS.length}</span></h2>
-            <div className="lab-chips">{WAX_COLORS.map(w => <button key={w.id} className={'chip' + (env.sealColor === w.color ? ' on' : '')} onClick={() => setEnv({ sealColor: w.color })}><span className="swatch" style={{ background: w.color }} />{t(w.nameKey)}</button>)}
+            <div className="lab-chips">{WAX_COLORS.map(w => <button key={w.id} className={'chip' + (env.sealColor === w.color ? ' on' : '')} onClick={() => setEnv({ sealColor: w.color })}><span className="swatch" style={{ background: waxSwatch(w) }} />{t(w.nameKey)}</button>)}
               <label className="chip"><input type="color" value={env.sealColor} onChange={e => setEnv({ sealColor: e.target.value })} /> Custom</label></div>
-            <div className="lab-grid">{SEAL_EMBLEMS.map(s => <button key={s.id} className={'tile' + (env.sealEmblem === s.id ? ' on' : '')} onClick={() => setEnv({ sealEmblem: s.id })} title={t(s.nameKey)}><WaxSeal color={env.sealColor} emblem={s.id} initial={me.name} uid={'lab-' + s.id} size={64} /><small>{t(s.nameKey)}</small></button>)}</div></section>
+            <div className="lab-chips">{([null, ...SEAL_TRIMS] as (SealTrim | null)[]).map(tr => <button key={tr ?? 'none'} className={'chip' + (parseSealEmblem(env.sealEmblem).trim === tr ? ' on' : '')} onClick={() => setEnv({ sealEmblem: withSealTrim(env.sealEmblem, tr) })}>{t('composer.seal.trim.' + (tr ?? 'none'))}</button>)}</div>
+            {sealEmblemsByGroup().map(g => <div key={g.group} className="lab-family"><h3 className="fine">{t(g.nameKey)} ({g.emblems.length})</h3>
+              <div className="lab-grid">{g.emblems.map(s => <button key={s.id} className={'tile' + (parseSealEmblem(env.sealEmblem).emblem === s.id ? ' on' : '')} onClick={() => setEnv({ sealEmblem: withSealTrim(s.id, parseSealEmblem(env.sealEmblem).trim) })} title={t(s.nameKey)}><WaxSeal color={env.sealColor} emblem={s.id} initial={me.name} uid={'lab-' + s.id} size={64} /><small>{t(s.nameKey)}</small></button>)}</div></div>)}</section>
           <section className="sheet"><h2>Keepsakes <span className="count">{KEEPSAKES.length}</span></h2>
             <p className="fine">Tap to slip up to {MAX_ATTACHMENTS} into the letter.</p>
-            <div className="lab-grid">{KEEPSAKES.map(k => <button key={k.id} className={'tile' + (hasKeepsake(k.id) ? ' on' : '')} onClick={() => toggleKeepsake(k.id, k.kind)} title={t(k.nameKey)}><KeepsakeArt id={k.id} width={54} /><small>{t(k.nameKey)}</small></button>)}</div></section>
+            {keepsakesByGroup().map(g => <div key={g.group} className="lab-family"><h3 className="fine">{t(g.nameKey)} ({g.keepsakes.length})</h3>
+              <div className="lab-grid">{g.keepsakes.map(k => <button key={k.id} className={'tile' + (hasKeepsake(k.id) ? ' on' : '')} onClick={() => toggleKeepsake(k.id, k.kind)} title={t(k.nameKey)}><KeepsakeArt id={k.id} width={54} /><small>{t(k.nameKey)}</small></button>)}</div></div>)}</section>
         </div>
 
         <div className="lab-preview">

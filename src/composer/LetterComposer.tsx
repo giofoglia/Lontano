@@ -8,9 +8,10 @@ import { MARGIN_BOTTOM, PAGE_H, PAGE_STEP, hash, quantizeHeight, uid } from './g
 import { CUSTOM_PAPER_DEFAULT, PAPERS, PAPER_FAMILIES, PaperSheet, PaperThumb, paperBaseId, paperIdFor, resolvePaper } from './papers'
 import { INKS } from './inks'
 import { FONTS } from './fonts'
-import { STAMPS, Stamp } from './stamps'
-import { SEAL_EMBLEMS, WAX_COLORS, WaxSeal } from './seals'
-import { KEEPSAKES, KeepsakeArt, keepsakeById } from './keepsakes'
+import { STAMPS } from './stamps'
+import { WAX_COLORS } from './seals'
+import { KeepsakeArt, keepsakeById } from './keepsakes'
+import { KeepsakePicker, SealPicker, StampPicker } from './catalog/pickers'
 import { ENVELOPE_STYLES, ENVELOPE_FAMILIES, EnvelopeArt } from './envelopes'
 import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
 import { DrawingCanvas } from './DrawingCanvas'
@@ -286,7 +287,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const steps = ['paper', 'write', 'envelope', 'review'] as const
   const customPaper = design.customPaper ?? CUSTOM_PAPER_DEFAULT
   const isInkCustom = !INKS.some(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
-  const isWaxCustom = !WAX_COLORS.some(w => w.color.toLowerCase() === design.envelope.sealColor.toLowerCase())
   const sealUid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const initialLetter = sender.name.trim().slice(0, 1)
 
@@ -366,11 +366,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       </Drawer>
       <Drawer key="att" title={t('composer.att.title')} open={openWide} note={`${atts.length}/${MAX_ATTACHMENTS}`}>
         <p className="lc-hint">{full ? t('composer.att.full', { n: MAX_ATTACHMENTS }) : t('composer.att.hint', { n: MAX_ATTACHMENTS })}</p>
-        <div className="lc-grid is-keeps">
-          {KEEPSAKES.map(k => (
-            <Swatch key={k.id} named label={t(k.nameKey)} onClick={() => addKeepsake(k.id)} disabled={full}><KeepsakeArt id={k.id} width={44} /></Swatch>
-          ))}
-        </div>
+        <KeepsakePicker onPick={addKeepsake} disabled={full} />
         <input ref={fileRef} type="file" accept="image/*" className="lc-visually-hidden" onChange={onFile} tabIndex={-1} aria-hidden="true" />
         <button type="button" className="lc-btn is-quiet lc-addphoto" disabled={full || busy} onClick={() => fileRef.current?.click()}>
           {busy ? t('composer.att.developing') : t('composer.att.addPhoto')}
@@ -421,31 +417,10 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         </div>
       </Drawer>
       <Drawer key="stamp" title={t('composer.stamp.title')} open={openWide}>
-        <div className="lc-grid is-stamps">
-          {STAMPS.map(s => (
-            <Swatch key={s.id} selected={design.envelope.stampId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ stampId: s.id })}><Stamp id={s.id} width={50} /></Swatch>
-          ))}
-        </div>
+        <StampPicker value={design.envelope.stampId} onChange={id => patchEnv({ stampId: id })} />
       </Drawer>
       <Drawer key="seal" title={t('composer.seal.title')} open={openWide}>
-        <div className="lc-grid is-seals">
-          {SEAL_EMBLEMS.map(e => (
-            <Swatch key={e.id} selected={design.envelope.sealEmblem === e.id} label={t(e.nameKey)} onClick={() => patchEnv({ sealEmblem: e.id })}>
-              <WaxSeal cheap color={design.envelope.sealColor} emblem={e.id} initial={initialLetter} uid={sealUid + e.id} size={50} />
-            </Swatch>
-          ))}
-        </div>
-        <div className="lc-grid is-wax" role="group" aria-label={t('composer.wax.title')}>
-          {WAX_COLORS.map(w => (
-            <Swatch key={w.id} selected={design.envelope.sealColor.toLowerCase() === w.color} label={t(w.nameKey)} onClick={() => patchEnv({ sealColor: w.color })}>
-              <span className="lc-waxstick" style={{ background: w.color }} />
-            </Swatch>
-          ))}
-          <label className={'lc-swatch lc-waxmix' + (isWaxCustom ? ' is-selected' : '')} title={t('composer.wax.custom')}>
-            <span className="lc-waxstick is-mix" style={{ background: isWaxCustom ? design.envelope.sealColor : undefined }} />
-            <input type="color" value={design.envelope.sealColor} onChange={e => patchEnv({ sealColor: e.target.value })} aria-label={t('composer.wax.custom')} />
-          </label>
-        </div>
+        <SealPicker emblem={design.envelope.sealEmblem} color={design.envelope.sealColor} initial={initialLetter} uid={sealUid} onChange={patchEnv} />
       </Drawer>
     </>
   )
