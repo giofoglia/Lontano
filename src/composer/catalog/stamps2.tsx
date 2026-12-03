@@ -156,7 +156,7 @@ const viaduct = (c: Ctx, W: number, H: number): ReactNode => {
       <path d={`M35 ${deck - 4.6} q-1 -2 -3.6 -1.4 q-2 -2.6 -5.6 -1.2 q-3.6 -2 -7 0 q-4 -1 -6 1`} fill="none" stroke={c.k} strokeWidth=".35" />
       {/* masonry */}
       <path d={arches} fill={c.p} fillRule="evenodd" />
-      {c.hatch(arches, { angle: 0, gap: 0.8, sw: 0.18, cross: 90, base: 0.1 })}
+      {c.hatch(arches, { angle: 0, gap: 0.8, sw: 0.18, cross: 90, base: 0.1, evenodd: true })}
       <path d={arches} fill="none" stroke={c.k} strokeWidth=".4" />
       <path d={`M-1 ${deck} H${W + 1} V${deck + 1.6} H-1 Z`} fill={c.k} />
       {piers.slice(0, -1).map(x => <path key={x} d={`M${x + 4.6} ${deck + 7} h2.8`} stroke={c.k} strokeWidth=".5" />)}
@@ -217,9 +217,8 @@ const bridge = (c: Ctx, W: number, H: number): ReactNode => {
       {sea(c, W, wl, H, { gap: [0.6, 1.2] })}
       {/* the bridge */}
       <path d={m} fill={c.p} fillRule="evenodd" />
-      {c.hatch(m, { angle: 0, gap: 0.8, sw: 0.18, cross: 90, base: 0.08 })}
+      {c.hatch(m, { angle: 0, gap: 0.8, sw: 0.18, cross: 90, base: 0.08, evenodd: true })}
       {spans.map(([a, b]) => <path key={a} d={`M${a} ${wl} C${a} ${wl - 9} ${b} ${wl - 9} ${b} ${wl}`} fill="none" stroke={c.k} strokeWidth=".7" />)}
-      {spans.map(([a, b]) => c.hatch(`M${a} ${wl} C${a} ${wl - 9} ${b} ${wl - 9} ${b} ${wl} Z`, { angle: 0, gap: 0.4, sw: 0.2, base: 0.3, box: [a, wl - 8, b, wl], opacity: 0.9 }))}
       <path d={`M-1 ${deck} C20 ${deck - 2.6} 44 ${deck - 2.6} 65 ${deck}`} fill="none" stroke={c.k} strokeWidth=".8" />
       <path d={`M21.5 ${wl} v-7 l-1 -1.4 h2 l1 1.4 v7 Z M42.5 ${wl} v-7 l-1 -1.4 h2 l1 1.4 v7 Z`} fill={c.k} />
       {/* reflections and a skiff */}
@@ -432,7 +431,7 @@ export const STAMPS_2: StampDef[] = [
   stamp({ id: 'viaduct', series: 'mountains', ink: '#2f4f4a', value: '55', w: 78, h: 56, art: c => wide(c, viaduct, { caption: 'IL VIADOTTO' }) }),
 
   stamp({ id: 'campanile', series: 'cities', ink: '#345a4b', value: '3', art: c => tablet(c, campanile) }),
-  stamp({ id: 'bridge', series: 'cities', ink: '#6a4a2a', value: '22', w: 78, h: 56, art: c => wide(c, bridge, { caption: 'PONTE VECCHIO DI LONTANO' }) }),
+  stamp({ id: 'bridge', series: 'cities', ink: '#6a4a2a', value: '22', w: 78, h: 56, art: c => wide(c, bridge, { caption: 'IL PONTE VECCHIO' }) }),
   stamp({ id: 'arcade', series: 'cities', ink: '#8a3a2a', value: '11', art: c => tablet(c, arcade, { top: 'I PORTICI' }) }),
   stamp({ id: 'gate', series: 'cities', ink: '#4a3a66', value: '28', art: c => tablet(c, gate, { arch: true, solid: true }) }),
   stamp({ id: 'dome', series: 'cities', ink: '#1f4a6a', value: '65', perf: 4.4, art: c => tablet(c, dome, { top: 'IL DUOMO' }) }),

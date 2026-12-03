@@ -156,6 +156,8 @@ export interface HatchOpts {
   /** wavy lines: amplitude and wavelength */
   wave?: [number, number]
   opacity?: number
+  /** treat inner sub-paths as holes */
+  evenodd?: boolean
 }
 
 /** Parallel lines covering a box, as one path. */
@@ -314,11 +316,12 @@ export class Ctx {
 
   /** Fill a shape with engraved lines. In flat mode it becomes the equivalent even tone. */
   hatch(d: string, o: HatchOpts = {}): ReactNode {
-    const { angle = 45, gap = 1.1, sw = 0.3, cross, ink = this.k, base = 0, wave: wv, opacity } = o
+    const { angle = 45, gap = 1.1, sw = 0.3, cross, ink = this.k, base = 0, wave: wv, opacity, evenodd } = o
+    const rule = evenodd ? 'evenodd' : undefined
     const g = typeof gap === 'number' ? gap : (gap[0] + gap[1]) / 2
     if (this.flat) {
       const cov = Math.min(0.92, base + (sw / g) * (cross ? 1.8 : 1) * 1.05)
-      return <path d={d} fill={this.tint(cov, ink)} opacity={opacity} />
+      return <path d={d} fill={this.tint(cov, ink)} opacity={opacity} fillRule={rule} />
     }
     const id = this.uid('h')
     const box = o.box ?? [0, 0, this.def.w, this.def.h]
@@ -326,8 +329,8 @@ export class Ctx {
     if (cross) lines += hatchLines(box, typeof cross === 'number' ? cross : angle + 90, gap)
     return (
       <g opacity={opacity}>
-        {base > 0 && <path d={d} fill={this.tint(base, ink)} />}
-        <clipPath id={id}><path d={d} /></clipPath>
+        {base > 0 && <path d={d} fill={this.tint(base, ink)} fillRule={rule} />}
+        <clipPath id={id}><path d={d} clipRule={rule} /></clipPath>
         <path d={lines} clipPath={`url(#${id})`} fill="none" stroke={ink} strokeWidth={sw} />
       </g>
     )

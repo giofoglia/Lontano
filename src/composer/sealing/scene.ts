@@ -153,7 +153,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
   renderer.setSize(input.width, input.height, false)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.05
+  renderer.toneMappingExposure = 1.18
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   const BG = 0x070403
@@ -162,7 +162,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(BG)
-  scene.fog = new THREE.FogExp2(BG, 0.035)
+  scene.fog = new THREE.Fog(BG, 7.5, 19)
 
   // ---- resource bookkeeping, so that dispose() can free every GPU object
   const geos: THREE.BufferGeometry[] = []
@@ -307,6 +307,9 @@ export function createSealingScene(input: SceneInput): SealingScene {
   flapOuter.castShadow = true
   flapOuter.receiveShadow = true
   ;(flapOuter.material as THREE.MeshStandardMaterial).shadowSide = THREE.DoubleSide
+  const flapGlow = flapOuter.material as THREE.MeshStandardMaterial
+  flapGlow.emissive = new THREE.Color(look.color).multiply(new THREE.Color(1, 0.62, 0.3))
+  flapGlow.emissiveIntensity = 0
   const flapInner = new THREE.Mesh(flapGeo, paperMat(canvasTex(flapInnerCanvas(look)), THREE.BackSide))
   flapInner.receiveShadow = true
   flapPivot.add(flapOuter, flapInner)
@@ -336,8 +339,8 @@ export function createSealingScene(input: SceneInput): SealingScene {
 
   const glowTexV = canvasTex(candleGlowCanvas())
   const tallowMat = M(new THREE.MeshPhysicalMaterial({
-    color: 0xe9dcc0, roughness: 0.5, metalness: 0, sheen: 0.4, sheenColor: new THREE.Color(0xffd9a0), sheenRoughness: 0.6,
-    emissive: 0xffffff, emissiveMap: glowTexV, emissiveIntensity: 1.25, envMapIntensity: 0.6,
+    color: 0xe8d6ae, roughness: 0.5, metalness: 0, sheen: 0.4, sheenColor: new THREE.Color(0xffd9a0), sheenRoughness: 0.6,
+    emissive: 0xffffff, emissiveMap: glowTexV, emissiveIntensity: 0.9, envMapIntensity: 0.6,
   }))
   const candleGeo = G(new THREE.LatheGeometry([
     V2(0.17, 0.1), V2(0.172, 0.16), V2(0.172, 0.6), V2(0.172, 1.0), V2(0.172, 1.3), V2(0.172, 1.44), V2(0.168, 1.49), V2(0.156, 1.516),
@@ -350,7 +353,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
       const a = Math.atan2(z, x)
       const top = smooth(seg(y, 1.36, 1.5))
       // an uneven, slightly slumped rim
-      p.setY(i, y + top * (0.014 * Math.sin(3 * a + 1) + 0.01 * Math.sin(5 * a + 2.4) - 0.022 * Math.exp(-sq(Math.atan2(Math.sin(a - 0.9), Math.cos(a - 0.9))) * 3)))
+      p.setY(i, y + top * (0.012 * Math.sin(2 * a + 1) + 0.006 * Math.sin(3 * a + 2.4) - 0.02 * Math.exp(-sq(Math.atan2(Math.sin(a - 0.9), Math.cos(a - 0.9))) * 2.2)))
       uv.setY(i, clamp01((y - 0.1) / 1.42))
     }
     candleGeo.computeVertexNormals()
@@ -360,18 +363,24 @@ export function createSealingScene(input: SceneInput): SealingScene {
   candleBody.receiveShadow = true
   candle.add(candleBody)
   const dripMat = M(new THREE.MeshPhysicalMaterial({ color: 0xe9dcc0, roughness: 0.42, emissive: 0x6a3208, emissiveIntensity: 0.5, envMapIntensity: 0.6 }))
-  const dripGeo = G(new THREE.CapsuleGeometry(0.02, 1, 4, 8))
-  const beadGeo = G(new THREE.SphereGeometry(0.03, 10, 8))
-  for (const [a, len, w] of [[0.9, 0.34, 1.15], [2.6, 0.18, 0.9], [4.3, 0.52, 1], [5.4, 0.12, 0.8]] as const) {
+  // runs of wax down the side: a tapering bead, half sunk into the candle
+  const dripGeo = G(new THREE.SphereGeometry(1, 12, 10))
+  {
+    const p = dripGeo.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i)
+      // teardrop: heavy at the bottom, drawn out to a thin trail above
+      const k = y > 0 ? 1 - 0.72 * smooth(clamp01(y)) : 1
+      p.setXYZ(i, p.getX(i) * k, y > 0 ? y * 3.2 : y, p.getZ(i) * k)
+    }
+    dripGeo.computeVertexNormals()
+  }
+  for (const [a, top, len, w] of [[0.9, 1.5, 0.3, 0.036], [2.5, 1.5, 0.14, 0.03], [4.25, 1.49, 0.5, 0.04], [5.5, 1.5, 0.1, 0.026], [3.3, 1.2, 0.2, 0.028]] as const) {
     const d = new THREE.Mesh(dripGeo, dripMat)
-    d.position.set(Math.cos(a) * 0.176, 1.49 - len / 2, Math.sin(a) * 0.176)
-    d.scale.set(w, len, w * 0.7)
-    d.rotation.y = -a
-    const b = new THREE.Mesh(beadGeo, dripMat)
-    b.position.set(Math.cos(a) * 0.18, 1.49 - len - 0.02, Math.sin(a) * 0.18)
-    b.scale.set(w, 1.25, w * 0.8)
-    b.rotation.y = -a
-    candle.add(d, b)
+    d.position.set(Math.cos(a) * 0.166, top - len, Math.sin(a) * 0.166)
+    d.scale.set(w, len / 3.2, w * 0.62)
+    d.rotation.y = -a + PI / 2
+    candle.add(d)
   }
   const meltPool = new THREE.Mesh(G(new THREE.CircleGeometry(0.112, 28)), M(new THREE.MeshPhysicalMaterial({
     color: 0xf2d79a, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0xc06a1a, emissiveIntensity: 0.75, envMapIntensity: 1.2,
@@ -381,7 +390,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
   candle.add(meltPool)
   const wickCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 1.49, 0), new THREE.Vector3(0.003, 1.56, 0), new THREE.Vector3(0.018, 1.62, 0.004), new THREE.Vector3(0.042, 1.655, 0.008)])
   const wick = new THREE.Mesh(G(new THREE.TubeGeometry(wickCurve, 10, 0.011, 6)), M(new THREE.MeshStandardMaterial({ color: 0x120d09, roughness: 1 })))
-  const ember = new THREE.Mesh(G(new THREE.SphereGeometry(0.014, 8, 6)), M(new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(4, 1.1, 0.25), fog: false })))
+  const ember = new THREE.Mesh(G(new THREE.SphereGeometry(0.012, 8, 6)), M(new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(1.6, 0.42, 0.08), fog: false })))
   ember.position.set(0.042, 1.655, 0.008)
   candle.add(wick, ember)
 
@@ -436,7 +445,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
   // ---------------------------------------------------------------- sealing wax: stick, drops, pool
   const waxColor = new THREE.Color(finish.color)
   const wax2 = new THREE.Color(finish.color2 ?? finish.color)
-  const heatGlow = new THREE.Color().setRGB(1.0, 0.3, 0.06).lerp(waxColor, 0.35)
+  const heatGlow = new THREE.Color().setRGB(0.9, 0.24, 0.04).lerp(waxColor, 0.6)
   const heatUniform = { value: heatGlow }
   const stickMat = M(new THREE.MeshPhysicalMaterial({
     color: waxColor, roughness: finish.metallic ? 0.3 : 0.36, metalness: finish.metallic ? 0.75 : 0,
@@ -447,7 +456,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
     shader.vertexShader = 'attribute float aHeat;\nvarying float vHeat;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvHeat = aHeat;')
     shader.fragmentShader = 'varying float vHeat;\nuniform vec3 uHeatColor;\n' + shader.fragmentShader
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix(roughnessFactor, 0.07, clamp(vHeat * 1.6, 0.0, 1.0));')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += uHeatColor * vHeat * vHeat * 0.85;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += uHeatColor * vHeat * vHeat * 0.42;')
   }
   stickMat.customProgramCacheKey = () => 'lontano-stick'
 
@@ -485,10 +494,10 @@ export function createSealingScene(input: SceneInput): SealingScene {
     for (let k = 0; k < NRING; k++) {
       const t = ringT[k]
       let r = t < CAP ? STICK_R * Math.sqrt(1 - sq(1 - t / CAP)) : STICK_R
-      const soft = heat * smooth(1 - clamp01(t / 0.36))
-      r *= 1 + heat * 0.2 * Math.exp(-sq((t - 0.08) / 0.07)) + bulge * 0.2 * Math.exp(-sq((t - 0.04) / 0.045))
-      const sag = 0.1 * soft * soft + bulge * 0.03 * smooth(1 - clamp01(t / 0.14))
-      const hv = heat * smooth(1 - clamp01(t / 0.52))
+      const soft = heat * smooth(1 - clamp01(t / 0.3))
+      r *= 1 + heat * 0.14 * Math.exp(-sq((t - 0.07) / 0.06)) + bulge * 0.2 * Math.exp(-sq((t - 0.04) / 0.045))
+      const sag = 0.055 * soft * soft + bulge * 0.03 * smooth(1 - clamp01(t / 0.14))
+      const hv = heat * smooth(1 - clamp01(t / 0.4))
       for (let j = 0; j < NSEG; j++) {
         const a = (j / NSEG) * PI * 2, o = (k * NSEG + j) * 3
         // a faintly squared section, like a pressed stick of wax
@@ -507,10 +516,10 @@ export function createSealingScene(input: SceneInput): SealingScene {
     stickGeo.computeVertexNormals()
   }
 
-  const moltenColor = waxColor.clone().multiplyScalar(1.12)
+  const moltenColor = waxColor.clone().multiplyScalar(1.05)
   const moltenMat = M(new THREE.MeshPhysicalMaterial({
     color: moltenColor, roughness: 0.1, metalness: finish.metallic ? 0.6 : 0, clearcoat: 1, clearcoatRoughness: 0.04,
-    emissive: heatGlow, emissiveIntensity: 0.55, envMapIntensity: 1.3,
+    emissive: heatGlow, emissiveIntensity: 0.22, envMapIntensity: 1.3,
   }))
   const dropGeo = G(new THREE.SphereGeometry(1, 14, 10))
   const threadGeo = G(new THREE.CylinderGeometry(1, 0.55, 1, 6, 1, true))
@@ -537,7 +546,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
   const reliefUniform = { value: 0 }
   const poolMat = M(new THREE.MeshPhysicalMaterial({
     color: 0xffffff, vertexColors: true, roughness: 0.14, metalness: finish.metallic ? 0.6 : 0, clearcoat: 1, clearcoatRoughness: 0.05,
-    emissive: heatGlow, emissiveIntensity: 0.4, envMapIntensity: 1.3,
+    emissive: heatGlow, emissiveIntensity: 0.16, envMapIntensity: 1.3,
     map: reliefShade, normalMap: reliefNormal, clearcoatNormalMap: reliefNormal,
   }))
   poolMat.normalScale.set(0, 0)
@@ -582,7 +591,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
   const cosT = new Float32Array(NS), sinT = new Float32Array(NS)
   for (let i = 0; i < NS; i++) { cosT[i] = Math.cos((i / NS) * PI * 2); sinT[i] = Math.sin((i / NS) * PI * 2) }
   const Rm = new Float32Array(NS), Rp = new Float32Array(NS), Hrim = new Float32Array(NS)
-  const edgeTint = waxColor.clone().lerp(new THREE.Color(1, 0.82, 0.6), 0.22).multiplyScalar(1.55)
+  const edgeTint = waxColor.clone().multiplyScalar(1.45).add(new THREE.Color().setRGB(0.07, 0.025, 0.006))
   let poolKey = ''
   /** Height of the molten pool right now (used to land the drops and seat the seal). */
   let poolTop = 0
@@ -662,14 +671,14 @@ export function createSealingScene(input: SceneInput): SealingScene {
         poolPos[v * 3] = x; poolPos[v * 3 + 1] = h; poolPos[v * 3 + 2] = z
         poolUv[v * 2] = 0.5 + x / (2 * R_UV); poolUv[v * 2 + 1] = 0.5 - z / (2 * R_UV)
         // thin wax at the edge lets the paper glow through
-        const thin = (1 - smooth(seg(h, 0.003, 0.03))) * (0.6 - 0.3 * cool)
+        const thin = (1 - smooth(seg(h, 0.003, 0.028))) * (0.55 - 0.3 * cool)
         let cr = base0.r, cg = base0.g, cb = base0.b
         if (mix2) {
           const sw = 0.5 + 0.5 * Math.sin(14 * x + 9 * Math.sin(11 * z + 3 * x) + 2.2 * Math.atan2(z, x))
           const m = smooth(sw) * 0.85
           cr = lerp(cr, wax2.r, m); cg = lerp(cg, wax2.g, m); cb = lerp(cb, wax2.b, m)
         }
-        const dim = 1.1 - 0.2 * cool
+        const dim = 1.04 - 0.16 * cool
         poolCol[v * 3] = lerp(cr, edgeTint.r, thin) * dim
         poolCol[v * 3 + 1] = lerp(cg, edgeTint.g, thin) * dim
         poolCol[v * 3 + 2] = lerp(cb, edgeTint.b, thin) * dim
@@ -718,10 +727,10 @@ export function createSealingScene(input: SceneInput): SealingScene {
   const aroundSeal = (rx: number, rz: number, top: number) => [P(-rx, 0, SEAL.z - rz), P(rx, 0, SEAL.z - rz), P(-rx, 0, SEAL.z + rz), P(rx, 0, SEAL.z + rz), P(0, top, SEAL.z)]
   const establish = { target: P(-0.25, 0.35, -0.5), az: 7 * deg, el: 37 * deg, fit: [...envCorners, P(0, 0, -2.26), ...candleFit], wide: toolsFit }
   const heatShot = { target: P(FLAME.x + 0.22, FLAME_Y + 0.02, FLAME.z), az: 16 * deg, el: 11 * deg, fit: [P(FLAME.x - 0.5, 1.3, FLAME.z), P(FLAME.x + 0.95, 2.5, FLAME.z), P(FLAME.x, 1.22, FLAME.z)] }
-  const dripShot = { target: P(0.05, 0.3, SEAL.z), az: -9 * deg, el: 31 * deg, fit: aroundSeal(0.74, 0.5, 0.98) }
+  const dripShot = { target: P(0.05, 0.3, SEAL.z), az: -9 * deg, el: 31 * deg, fit: aroundSeal(0.6, 0.42, 0.95) }
   const pressShot = { target: P(0, 0.42, SEAL.z), az: 12 * deg, el: 25 * deg, fit: aroundSeal(0.72, 0.45, 1.95) }
   const revealShot = { target: P(0, 0.02, SEAL.z), az: 5 * deg, el: 54 * deg, fit: aroundSeal(0.6, 0.5, 0.1) }
-  const finalShot = { target: P(-0.22, 0.2, -0.3), az: 3 * deg, el: 46 * deg, fit: [...envCorners, ...candleFit], wide: toolsFit }
+  const finalShot = { target: P(-0.22, 0.2, -0.3), az: 3 * deg, el: 46 * deg, fit: [...envCorners, P(CANDLE.x, 2.2, CANDLE.z), P(CANDLE.x - 0.3, 0, CANDLE.z)] }
   const shots: Shot[] = [
     { t: 0, ...establish, mul: 1.06 },
     { t: TL.stickA, ...establish },
@@ -828,6 +837,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
 
   const update = (f: Frame) => {
     const { s, wall } = f
+    const flick0 = 1 + 0.085 * (vnoise(wall * 7.3) - 0.5) * 2 + 0.07 * (vnoise(wall * 2.1 + 10) - 0.5) * 2 + 0.03 * Math.sin(wall * 23)
 
     // --- letter and flap
     const slip = smoother(seg(s, TL.slipA, TL.slipB))
@@ -838,13 +848,14 @@ export function createSealingScene(input: SceneInput): SealingScene {
     const phi = (1 - closed) * (PI - 0.006)
     flapPivot.rotation.x = -phi
     flapPivot.position.y = lerp(0.006, Y_FLAP, smooth(seg(closed, 0.5, 1)))
+    flapGlow.emissiveIntensity = 0.3 * Math.pow(Math.sin(phi), 2) * flick0
 
     // --- flame and light
     // seconds since the die hit the wax (show time stands still while it is held down)
     const pressT = s >= TL.plungeB ? f.hold + (s - TL.plungeB) : -1
     const thump = pressT >= 0 && pressT < 0.6 ? Math.exp(-pressT * 9) * Math.cos(pressT * 38) : 0
     const gust = Math.max(0, thump) * 0.9 + 0.25 * smooth(seg(s, TL.heatA - 0.5, TL.heatA)) * (1 - smooth(seg(s, TL.heatB, TL.heatB + 0.6)))
-    const flick = 1 + 0.085 * (vnoise(wall * 7.3) - 0.5) * 2 + 0.07 * (vnoise(wall * 2.1 + 10) - 0.5) * 2 + 0.03 * Math.sin(wall * 23)
+    const flick = flick0
     key.intensity = 16 * flick * (1 + gust * 0.12)
     key.position.set(FLAME.x + 0.02 * (vnoise(wall * 3.3 + 5) - 0.5) * 2, FLAME_Y + 0.016 * (vnoise(wall * 4.1 + 9) - 0.5) * 2, FLAME.z + 0.02 * (vnoise(wall * 2.9 + 2) - 0.5) * 2)
     flameMat.uniforms.uTime.value = wall
@@ -856,7 +867,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
     const yaw = Math.atan2(camera.position.x - CANDLE.x, camera.position.z - CANDLE.z)
     flame.rotation.y = yaw
     smoke.rotation.y = yaw
-    tallowMat.emissiveIntensity = 1.25 * flick
+    tallowMat.emissiveIntensity = 0.9 * flick
 
     // --- wax stick: rest, to the flame, over the flap, back to rest
     const toFlame = smoother(seg(s, TL.stickA, TL.heatA - 0.05))
@@ -885,7 +896,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
     stickAxis.set(0, 1, 0).applyQuaternion(stick.quaternion)
     // lowest point of the softened tip, where drops let go
     tipWorld.copy(stickTip).addScaledVector(stickAxis, 0.035)
-    tipWorld.y -= 0.1 * heat * heat + STICK_R * 0.55
+    tipWorld.y -= 0.055 * heat * heat + STICK_R * 0.55
 
     // --- pool, then the drops that feed it
     const stampDown = inQuad(seg(s, TL.hoverB, TL.plungeB))
@@ -907,7 +918,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
       d.ball.visible = true
       if (tau < DROP_FORM) {
         const g = smooth(tau / DROP_FORM)
-        const r = 0.03 + 0.03 * g
+        const r = 0.026 + 0.024 * g
         d.ball.position.set(tipWorld.x, tipWorld.y - 0.01 - 0.05 * g, tipWorld.z)
         d.ball.scale.set(r, r * (1.1 + 0.35 * g), r)
         d.thread.visible = false
@@ -920,7 +931,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
         const bx = SEAL.x + blobs[i].x, bz = SEAL.z + blobs[i].z
         d.ball.position.set(lerp(tipWorld.x, bx, u), y, lerp(tipWorld.z, bz, u))
         const squash = u > 0.88 ? (u - 0.88) / 0.12 : 0
-        d.ball.scale.set(0.058 * (1 - 0.22 * u + 0.5 * squash), 0.058 * (1.3 + 0.75 * u - 0.9 * squash), 0.058 * (1 - 0.22 * u + 0.5 * squash))
+        d.ball.scale.set(0.048 * (1 - 0.2 * u + 0.6 * squash), 0.048 * (1.25 + 0.7 * u - 0.9 * squash), 0.048 * (1 - 0.2 * u + 0.6 * squash))
         // the thread of wax that follows the drop, thinning until it snaps
         const tr = 0.013 * (1 - smooth(seg(u, 0.25, 0.8)))
         d.thread.visible = tr > 0.0008
@@ -938,7 +949,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
     poolMat.roughness = lerp(finish.metallic ? 0.34 : 0.4, 0.13, hot)
     poolMat.clearcoat = lerp(0.3, 1, hot)
     poolMat.clearcoatRoughness = lerp(0.3, 0.05, hot)
-    poolMat.emissiveIntensity = 0.42 * hot * hot * (1 - 0.5 * seg(s, TL.dripB, TL.hoverB))
+    poolMat.emissiveIntensity = 0.16 * hot * hot * (1 - 0.5 * seg(s, TL.dripB, TL.hoverB))
     const reliefOn = s >= TL.plungeB ? 1 : press > 0.98 ? 1 : 0
     reliefUniform.value = reliefOn
     const ns = reliefOn * (0.75 + 0.75 * f.depth)

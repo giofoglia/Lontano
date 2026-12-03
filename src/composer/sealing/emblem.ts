@@ -39,6 +39,11 @@ function drawLetter(ctx: CanvasRenderingContext2D, ch: string, family: string, s
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = '#fff'
   ctx.fillText(ch, x, y)
+  // a die cutter works with a slightly bolder letter than a printer: hairlines would not survive in wax
+  ctx.strokeStyle = '#fff'
+  ctx.lineWidth = size * 0.028
+  ctx.lineJoin = 'round'
+  ctx.strokeText(ch, x, y)
 }
 
 function plainInitial(ctx: CanvasRenderingContext2D, initial: string) {

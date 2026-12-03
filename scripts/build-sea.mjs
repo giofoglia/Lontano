@@ -25,7 +25,7 @@ if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_US
   process.exit(r.status ?? 1)
 }
 
-const { WaterTiles, N, APRON, gridSearch, pullString, simplifyWorld, checkLine, nearestWater, haversineKm, gcInterpolate, polylineKm, mx, my, lonOf, latOf } = await import('./lib/water.mjs')
+const { WaterTiles, N, COARSE10, gridSearch, checkLine, nearestWater, makeRouter, haversineKm, gcInterpolate, polylineKm, mx, my } = await import('./lib/water.mjs')
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const arg = name => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined }
@@ -36,8 +36,6 @@ const wt = new WaterTiles({ cacheDir: arg('cache'), concurrency: 16, log })
 
 /** Lanes longer than this are drawn as great-circle arcs with a vertex every LANE_STEP_KM (same rule in seaGraph.ts). */
 const LANE_STEP_KM = 40
-/** Extra cost by clearance on the z10 raster while searching at z12: keep clear of the shore where there is room. */
-const COARSE10 = [3, 2.2, 1.6, 1.3, 1.1, 1]
 // Ship canals (steamers only). A lane is a canal lane when it passes through one of these boxes.
 const CANALS = [
   { name: 'Suez', box: [32.2, 30.0, 32.65, 31.2] },
@@ -74,79 +72,7 @@ async function pool(items, n, fn) {
   return out
 }
 
-/** Turns a cell path of zoom z into a checked lon/lat polyline (as few vertices as the water allows), or null. */
-async function shapeOf(z, cells, a, b) {
-  const pullChecks = z === 12 ? [{ z: 12, min: 3 }, { z: 10, min: 2 }] : z === 10 ? [{ z: 10, min: 2 }] : [{ z: 8, min: 2 }]
-  const pulled = await pullString(wt, z, cells, pullChecks)
-  const check = z === 12 ? { zCoarse: 10, zFine: 12, minClear: 1, openClear: 3, stepKm: 0.03 } : { zCoarse: 8, zFine: 10, minClear: 1, openClear: 4, stepKm: 0.2 }
-  for (const tol of [1.2, 0.6, 0.3, 0]) {
-    const pts = tol ? simplifyWorld(pulled, tol / (2 ** z * N)) : pulled
-    const coords = [...(a ? [a] : []), ...pts.map(([x, y]) => [round5(lonOf(x)), round5(latOf(y))]), ...(b ? [b] : [])]
-    if ((await checkLine(wt, coords, check)).ok) return coords
-  }
-  return null
-}
-
-/** A water route between two points (nodes of the network), searched on ever finer rasters. */
-async function waterRoute(pa, pb, { zooms = [8, 10, 12] } = {}) {
-  const d = haversineKm(pa, pb)
-  for (const z of zooms) {
-    if (z === 10 && d > 450) continue
-    if (z === 12 && d > 260) continue
-    const ca = await nearestWater(wt, z, pa[0], pa[1], { minClear: 1, radius: 2 })
-    const cb = await nearestWater(wt, z, pb[0], pb[1], { minClear: 1, radius: 2 })
-    if (!ca || !cb) continue
-    const world = 2 ** z * N
-    let dx = Math.abs(ca[0] - cb[0]); if (dx > world / 2) dx = world - dx
-    const h0 = Math.max(dx, Math.abs(ca[1] - cb[1]))
-    const { path: cells } = await gridSearch(wt, z, ca, {
-      goal: cb, minClear: 1,
-      bound: z === 12 ? h0 * 60 + 4000 : z === 10 ? h0 * 14 + 600 : h0 * 8 + 200,
-      maxCells: z === 8 ? 2.5e6 : 5e6,
-      coarse: z === 12 ? { z: 10, mult: COARSE10 } : null,
-    })
-    if (!cells) continue
-    const coords = await shapeOf(z, cells, pa, pb)
-    if (coords) return coords
-  }
-  return null
-}
-
-/**
- * Re-routes the stretches of a lane (a densified polyline) that touch land, leaving the rest as drawn.
- * Returns the repaired polyline or null.
- */
-async function repairLane(geom) {
-  if (geom.length === 2) return waterRoute(geom[0], geom[1])
-  const n = geom.length
-  const segOk = [], vOk = []
-  for (let i = 0; i < n; i++) vOk.push(i === 0 || i === n - 1 || (await checkLine(wt, [geom[i], geom[i]])).ok)
-  for (let i = 0; i + 1 < n; i++) segOk.push(vOk[i] && vOk[i + 1] && (await checkLine(wt, [geom[i], geom[i + 1]])).ok)
-  const out = [geom[0]]
-  let i = 0, floor = 0 // floor: the vertex where the last spliced route ended
-  while (i < n - 1) {
-    if (segOk[i]) { out.push(geom[i + 1]); i++; continue }
-    let j = i // bad run: segments i..j, to be replaced by a route from vertex s to vertex e
-    while (j + 1 < n - 1 && !segOk[j + 1]) j++
-    let s = i, e = j + 1, route = null
-    for (let grow = 0; grow < 4 && !route; grow++) {
-      route = await waterRoute(geom[s], geom[e])
-      if (!route) {
-        // widen the stretch by one vertex on each side
-        if (s > floor) s--
-        while (s > floor && !vOk[s]) s--
-        if (e < n - 1) e++
-        while (e < n - 1 && !vOk[e]) e++
-      }
-    }
-    if (!route) return null
-    // drop what was already emitted beyond vertex s, then splice the route in
-    out.length -= i - s
-    out.push(...route.slice(1))
-    i = floor = e
-  }
-  return (await checkLine(wt, out)).ok ? out : null
-}
+const { shapeOf, waterRoute, repairLane } = makeRouter(wt, { debug: false })
 
 // ── 1. the lane network ──────────────────────────────────────────────────────
 

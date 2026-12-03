@@ -5,6 +5,7 @@ import { Ctx, STAMP_SERIES, stampOutline } from './catalog/stampKit'
 import type { StampDef, StampSeries } from './catalog/stampKit'
 import { STAMPS_1 } from './catalog/stamps1'
 import { STAMPS_2 } from './catalog/stamps2'
+import { STAMPS_3 } from './catalog/stamps3'
 import './catalog.css'
 
 export type { StampDef, StampSeries }
@@ -14,7 +15,7 @@ export { STAMP_SERIES }
 export const STAMP_W = 60
 export const STAMP_H = 72
 
-export const STAMPS: StampDef[] = [...STAMPS_1, ...STAMPS_2]
+export const STAMPS: StampDef[] = [...STAMPS_1, ...STAMPS_2, ...STAMPS_3]
 
 /** i18n key of a series heading. */
 export const stampSeriesKey = (s: StampSeries) => 'composer.stampSeries.' + s
