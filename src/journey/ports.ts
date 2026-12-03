@@ -1,5 +1,7 @@
 // Curated list of major historical world ports used to pick embarkation / arrival harbours.
 // Line format: English name|Italian name (empty if same)|lon|lat
+// The point is the town's quay, roughly: scripts/build-sea.mjs snaps it to navigable water at the nearest
+// shore (the dock) and works out the way to open sea. After editing this list re-run that script.
 import { getLang } from '../lib/i18n'
 
 const RAW = `
@@ -75,7 +77,7 @@ Ancona||13.5089|43.6258
 Venice|Venezia|12.3455|45.4308
 Trieste||13.7568|45.6495
 Taranto||17.2197|40.4744
-Split|Spalato|16.4302|43.5031
+Split|Spalato|16.442|43.5035
 Dubrovnik||18.0844|42.6557
 Durrës|Durazzo|19.4465|41.3131
 Piraeus|Il Pireo|23.637|37.942
@@ -113,7 +115,7 @@ Freetown||-13.2317|8.4957
 Monrovia||-10.8069|6.3207
 Abidjan||-4.0183|5.25
 Accra||-0.197|5.5337
-Lagos||3.3992|6.4244
+Lagos||3.387|6.448
 Douala||9.6879|4.0511
 Libreville||9.4373|0.4162
 Luanda||13.2443|-8.799
@@ -121,7 +123,7 @@ Walvis Bay||14.4953|-22.9476
 Cape Town|Città del Capo|18.4341|-33.9049
 Port Elizabeth||25.6322|-33.9608
 Durban||31.0418|-29.8687
-Maputo||32.5632|-25.9792
+Maputo||32.5665|-25.9745
 Toamasina||49.4223|-18.1492
 Port Louis||57.4912|-20.1609
 Dar es Salaam||39.2983|-6.8224
@@ -181,7 +183,7 @@ Melbourne||144.9231|-37.8436
 Hobart||147.3372|-42.8921
 Sydney||151.2193|-33.8588
 Brisbane||153.1151|-27.3898
-Cairns||145.7881|-16.9186
+Cairns||145.78|-16.929
 Port Moresby||147.1503|-9.4738
 Auckland||174.7733|-36.8385
 Wellington||174.7862|-41.2865
@@ -196,7 +198,7 @@ Vancouver||-123.1107|49.2927
 Seattle||-122.3521|47.6062
 San Francisco||-122.3994|37.8049
 Los Angeles||-118.2637|33.7322
-San Diego||-117.1811|32.7057
+San Diego||-117.1745|32.7155
 Acapulco||-99.9037|16.8431
 Panama City|Panama|-79.5399|8.9424
 Colón||-79.9|9.369

@@ -40,7 +40,6 @@ const LANE_STEP_KM = 40
 const CANALS = [
   { name: 'Suez', box: [32.2, 30.0, 32.65, 31.2] },
   { name: 'Panama', box: [-79.95, 8.95, -79.55, 9.3] },
-  { name: 'Kiel', box: [9.15, 53.88, 10.1, 54.37] },
 ]
 
 const bearing = (a, b) => {
@@ -72,7 +71,7 @@ async function pool(items, n, fn) {
   return out
 }
 
-const { shapeOf, waterRoute, repairLane, lockRoute } = makeRouter(wt, { debug: false })
+const { shapeOf, waterRoute, repairLane, lockRoute } = makeRouter(wt)
 
 // ── 1. the lane network ──────────────────────────────────────────────────────
 
@@ -183,7 +182,7 @@ async function addCanals(net) {
     if (!shape) { log(`✗ ${c.name}: no way through`); continue }
     const ia = net.nodes.length, ib = ia + 1
     net.nodes.push(shape[0], shape[shape.length - 1])
-    net.edges.push({ a: ia, b: ib, shape, canal: true })
+    net.edges.push({ a: ia, b: ib, shape, canal: true, lock: true })
     const linked = []
     for (const idx of [ia, ib]) {
       const p = net.nodes[idx]
@@ -191,8 +190,9 @@ async function addCanals(net) {
       let n = 0
       for (const cd of cands) {
         if (n >= 2) break
-        const s = await waterRoute(p, net.nodes[cd.i], { zooms: [8, 10, 12] })
-        if (s && polylineKm(s) < cd.km * 3 + 30) { net.edges.push({ a: idx, b: cd.i, shape: s, canal: false }); n++ }
+        const s = await waterRoute(p, net.nodes[cd.i], { zooms: [8, 10] })
+        // a link is the way to open sea on this side, never a second way through the canal
+        if (s && !isCanal(s) && polylineKm(s) < cd.km * 3 + 30) { net.edges.push({ a: idx, b: cd.i, shape: s, canal: false }); n++ }
       }
       linked.push(n)
     }
@@ -285,7 +285,7 @@ function write(net, ports, harbours) {
     if (!h || h.error) return
     const node = nodes.length
     nodes.push(h.open)
-    for (const l of h.links) edges.push({ a: node, b: l.node, shape: l.shape, canal: false })
+    for (const l of h.links) edges.push({ a: node, b: l.node, shape: l.shape, canal: isCanal(l.shape) })
     H[port.en] = { node, dock: h.dock, quay: h.quay, path: enc(h.path) }
   })
   const shapes = []
@@ -328,6 +328,8 @@ const netCache = path.join(wt.cacheDir, 'network.json')
 let net
 if (process.argv.includes('--reuse-network') && fs.existsSync(netCache)) net = JSON.parse(fs.readFileSync(netCache, 'utf8'))
 else { net = await buildNetwork(); fs.writeFileSync(netCache, JSON.stringify(net)) }
+// canal flags are worked out afresh on every run (the cached network may predate a change of the boxes)
+for (const e of net.edges) e.canal = isCanal(e.shape ?? laneGeom(net.nodes[e.a], net.nodes[e.b]))
 await addCanals(net)
 log(`network ready: ${net.nodes.length} nodes, ${net.edges.length} lanes (${((Date.now() - t0) / 1000).toFixed(0)} s)`)
 

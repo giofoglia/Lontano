@@ -409,7 +409,7 @@ export function simplifyWorld(pts, tol) {
  * the fine raster (zFine) shows water with at least `minClear` cells to land.
  * Returns { ok, bad: [{ seg, lon, lat }] } with the first bad sample of every failing segment.
  */
-export async function checkLine(wt, coords, { zCoarse = 8, zFine = 10, minClear = 1, stepKm = 0.25, openClear = 4 } = {}) {
+export async function checkLine(wt, coords, { zCoarse = 8, zFine = 10, minClear = 1, stepKm = 0.04, openClear = 4 } = {}) {
   const bad = []
   for (let i = 1; i < coords.length; i++) {
     const a = coords[i - 1], b = coords[i]
@@ -473,15 +473,15 @@ export async function nearestWater(wt, z, lon, lat, { minClear = 1, maxClear = 9
 export const COARSE10 = [3, 2.2, 1.6, 1.3, 1.1, 1]
 const round5 = v => Math.round(v * 1e5) / 1e5
 
-export function makeRouter(wt, { debug = false } = {}) {
-  const dbg = (...a) => { if (debug) console.log(...a) }
+export function makeRouter(wt) {
   /** Turns a cell path of zoom z into a checked lon/lat polyline (as few vertices as the water allows), or null. */
   async function shapeOf(z, cells, a, b) {
     const pullChecks = z === 14 ? [{ z: 14, min: 3 }, { z: 12, min: 2 }] : z === 12 ? [{ z: 12, min: 3 }, { z: 10, min: 2 }] : z === 10 ? [{ z: 10, min: 2 }] : [{ z: 8, min: 2 }]
     const pulled = await pullString(wt, z, cells, pullChecks)
-    const check = z === 14 ? { zCoarse: 12, zFine: 14, minClear: 1, openClear: 3, stepKm: 0.008 }
-      : z === 12 ? { zCoarse: 10, zFine: 12, minClear: 1, openClear: 3, stepKm: 0.03 }
-      : { zCoarse: 8, zFine: 10, minClear: 1, openClear: 4, stepKm: 0.2 }
+    // sampled at less than half a cell of the fine raster, so that no cell along the line is skipped
+    const check = z === 14 ? { zCoarse: 12, zFine: 14, minClear: 1, openClear: 3, stepKm: 0.003 }
+      : z === 12 ? { zCoarse: 10, zFine: 12, minClear: 1, openClear: 3, stepKm: 0.01 }
+      : { zCoarse: 8, zFine: 10, minClear: 1, openClear: 4, stepKm: 0.04 }
     for (const tol of [1.2, 0.6, 0.3, 0]) {
       const pts = tol ? simplifyWorld(pulled, tol / (2 ** z * N)) : pulled
       const coords = [...(a ? [a] : []), ...pts.map(([x, y]) => [round5(lonOf(x)), round5(latOf(y))]), ...(b ? [b] : [])]

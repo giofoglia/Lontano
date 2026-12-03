@@ -176,9 +176,10 @@ async function road(a: LonLat, b: LonLat, mode: LandMode, qa: LonLat = a, qb: Lo
     const r = await job
     if (r.ok) {
       delete sickUntil[id]
-      // between a town and its own quay a route that boards a ferry is the wrong one: see what the next router says
-      if (dryShod && r.segments.some(x => x.ferry) && !wet && i < order.length - 1) { wet = r; continue }
-      const pick = wet && r.segments.some(x => x.ferry) ? wet : r
+      // between a town and its own quay a route that boards a ferry or wanders far is the wrong one: see what the next router says
+      const odd = (x: RoadOk) => x.segments.some(g => g.ferry) || x.km > gc * 3 + 3
+      if (dryShod && odd(r) && !wet && i < order.length - 1) { wet = r; continue }
+      const pick = wet && odd(r) && wet.km <= r.km ? wet : r
       if (roadCache.size > 60) roadCache.clear()
       roadCache.set(key, pick)
       return pick
