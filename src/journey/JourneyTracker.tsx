@@ -243,7 +243,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     if (layerRef.current && !layerRef.current.failed && HAS_3D[mode]) {
       const c = chaseRef.current
       const h = map.getContainer().clientHeight
-      const b = chordBearing(journey, km, (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000)
+      const b = chordBearing(journey, km, Math.max(0.15, (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000))
       const opts = { center: [p.lon, p.lat] as LngLatLike, zoom: CHASE[mode].zoom - (c ? 0 : 0.5), pitch: c ? CHASE[mode].pitch : 0, bearing: c ? b + CHASE_SKEW : 0, padding: { top: c ? h * CHASE_PAD : 0, bottom: 0, left: 0, right: 0 } }
       if (duration <= 0) map.jumpTo(opts)
       else map.flyTo({ ...opts, duration, curve: 1.3, essential: true })
@@ -329,7 +329,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       cam.last = ts
       const k = (tau: number) => 1 - Math.exp(-dt / tau)
       const c = chaseRef.current
-      const span = (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000
+      const span = Math.max(0.15, (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000)
       const b0 = map.getBearing(), p0 = map.getPitch(), z0 = map.getZoom()
       const bearing = b0 + angDiff(b0, c ? chordBearing(journey, km, span) + CHASE_SKEW : 0) * k(1.1)
       const pitch = p0 + ((c ? CHASE[mode].pitch : 0) - p0) * k(0.8)
@@ -350,14 +350,15 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const p = pointAtKm(journey, km)
       const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
       const following = followRef.current
-      const on = HAS_3D[mode] && (following || map.getZoom() >= min3dZoom(mode))
+      // the figure when close, the engraved sprite when far: while following, the reader's own zoom decides
+      const on = HAS_3D[mode] && Math.max(map.getZoom(), following ? CHASE[mode].zoom + camRef.current.zoomOff : -1) >= min3dZoom(mode)
       if (on !== use3dRef.current) {
         setOn(on)
         if (on) camRef.current.blend0 = ts
         else {
           markerRef.current?.setLngLat([p.lon, p.lat])
           // a ship takes over: back to the flat chart at its usual distance
-          if (following) map.easeTo({ center: [p.lon, p.lat], zoom: followZoom(map, mode, p.lon, p.lat), pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 1800 })
+          if (following && !HAS_3D[mode]) map.easeTo({ center: [p.lon, p.lat], zoom: followZoom(map, mode, p.lon, p.lat), pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 1800 })
         }
       }
       layer.frame = { km, mode, resting: frameRef.current.resting, night: frameRef.current.night, show: on }
@@ -403,10 +404,11 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     map.on('move', e => { if (byHand(e)) camRef.current.userAt = performance.now() })
     map.on('zoomstart', e => { if (byHand(e)) { userZoomRef.current = true; camRef.current.userAt = performance.now() } })
     map.on('zoomend', e => {
-      if (!byHand(e) || !use3dRef.current) return
-      // the reader's own distance is kept while following
+      if (!byHand(e)) return
+      // the reader's own distance is kept while following (zooming out past the figure hands over to the sprite)
       const p = pointAtKm(journey, shownKm.current)
       const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
+      if (!HAS_3D[mode] || !(use3dRef.current || followRef.current)) return
       camRef.current.zoomOff = Math.max(-4, Math.min(2.5, map.getZoom() - (CHASE[mode].zoom - (chaseRef.current ? 0 : 0.5))))
     })
     map.on('rotate', () => { const c = compassRef.current; if (c) c.style.rotate = `${-map.getBearing()}deg` })

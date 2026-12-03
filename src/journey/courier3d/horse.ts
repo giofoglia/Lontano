@@ -283,7 +283,7 @@ export function makeHorseRider(): Courier {
   let ph = 0
   const tau = Math.PI * 2
   return {
-    root, px: 60, wheelbase: 1.8, shadow: 'cast', blob: [2.6, 1.1],
+    root, metres: 2.4, span: 2.5, wheelbase: 1.8, shadow: 'cast', blob: [2.6, 1.1],
     update(p: Pose) {
       ph = (ph + p.dt * 1.75 * (0.25 + 0.75 * p.go)) % 1
       const go = p.go

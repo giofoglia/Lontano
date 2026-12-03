@@ -77,7 +77,7 @@ export function makeWalker(): Courier {
   let ph = 0
   const tau = Math.PI * 2
   return {
-    root, px: 72, wheelbase: 0.8, shadow: 'cast', blob: [0.9, 0.8],
+    root, metres: 2.6, span: 2, wheelbase: 0.8, shadow: 'cast', blob: [0.9, 0.8],
     update(p: Pose) {
       const go = p.go
       ph = (ph + p.dt * 0.9 * (0.3 + 0.7 * go)) % 1

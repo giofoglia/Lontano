@@ -5,7 +5,7 @@ import type { Journey, TransportId } from '../../types'
 import { pointAtKm } from '../position'
 import { SUN_DIR, addLights, disposeTree, type Courier, type SceneLights } from './kit'
 import { buildCourier } from './models'
-import { angDiff, chordBearing, figureScale, mercX, mercY, metresPerPixel } from './pathing'
+import { angDiff, chordBearing, figureMetres, mercX, mercY } from './pathing'
 
 export interface CourierFrame {
   km: number
@@ -36,6 +36,7 @@ export class CourierLayer implements CustomLayerInterface {
   private lights: SceneLights
   private models = new Map<TransportId, { c: Courier; hide: THREE.Object3D[] }>()
   private shadowMat: THREE.MeshBasicMaterial
+  private xrayMat: THREE.MeshBasicMaterial
   private blob: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   private last = 0
   private t = 0
@@ -78,6 +79,11 @@ export class CourierLayer implements CustomLayerInterface {
       color: 0x2a1a0c, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide,
       stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
     })
+    // where a house stands between the camera and the figure: a faint ink silhouette through the walls, once per pixel
+    this.xrayMat = new THREE.MeshBasicMaterial({
+      color: 0x3a2412, transparent: true, opacity: 0.42, depthWrite: false, depthFunc: THREE.GreaterDepth,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+    })
   }
 
   private lost = () => {
@@ -96,6 +102,7 @@ export class CourierLayer implements CustomLayerInterface {
     for (const m of this.models.values()) disposeTree(m.c.root)
     this.models.clear()
     this.shadowMat.dispose()
+    this.xrayMat.dispose()
     this.blob.geometry.dispose(); this.blob.material.map?.dispose(); this.blob.material.dispose()
     // the GL context belongs to the map: release three's own objects only
     try { this.renderer?.dispose() } catch { /* context already gone */ }
@@ -146,8 +153,8 @@ export class CourierLayer implements CustomLayerInterface {
       const pos = pointAtKm(journey, f.km)
       const zoom = map.getZoom()
       const small = map.getContainer().clientWidth < 520
-      // world metres per model unit: a steady size on screen, standing on the route
-      const S = (model.px * figureScale(zoom, f.mode, small) * metresPerPixel(zoom, pos.lat))
+      // world metres per model unit: the figure's own size on the ground, held at a few pixels only when far out
+      const S = figureMetres(zoom, pos.lat, model.metres, model.span, small)
       const kmPerUnit = S / 1000
 
       // heading: across a chord as long as the figure, then eased so it never snaps
@@ -220,12 +227,17 @@ export class CourierLayer implements CustomLayerInterface {
       this.blob.visible = false
       this.scene.overrideMaterial = this.shadowMat
       renderer.render(this.scene, this.camera)
+      // 2. the figure seen through any house in front of it (it is a few metres tall now, and streets are narrow)
+      this.wrap.matrix.identity()
+      this.wrap.matrixWorldNeedsUpdate = true
+      renderer.clear(false, false, true)
+      this.xrayMat.opacity = 0.42 * (1 - 0.3 * f.night)
+      this.scene.overrideMaterial = this.xrayMat
+      renderer.render(this.scene, this.camera)
       this.scene.overrideMaterial = null
       for (const o of hide) o.visible = true
       this.blob.visible = true
-      // 2. the figure
-      this.wrap.matrix.identity()
-      this.wrap.matrixWorldNeedsUpdate = true
+      // 3. the figure
       renderer.render(this.scene, this.camera)
       renderer.resetState()
       this.stats.triangles = renderer.info.render.triangles

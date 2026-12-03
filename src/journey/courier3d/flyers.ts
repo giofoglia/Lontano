@@ -41,7 +41,7 @@ export function makePigeon(): Courier {
 
   let ph = 0, glide = 0, bank = 0, hop = 0
   return {
-    root, px: 66, wheelbase: 1.2, shadow: 'under', blob: [0.9, 1.1],
+    root, metres: 2.2, span: 2, wheelbase: 1.2, shadow: 'under', blob: [0.9, 1.1],
     update(p: Pose) {
       const go = p.go
       // bursts of flapping between short glides
@@ -132,7 +132,7 @@ export function makeBiplane(): Courier {
 
   let bank = 0, spin = 0
   return {
-    root, px: 17, wheelbase: 4, shadow: 'under', blob: [3.6, 5.6],
+    root, metres: 2.6, span: 6.5, wheelbase: 4, shadow: 'under', blob: [3.6, 5.6],
     update(p: Pose) {
       const go = p.go
       const rpm = mix(3.5, 28, go)

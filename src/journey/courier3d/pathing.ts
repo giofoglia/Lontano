@@ -31,19 +31,23 @@ export function metresPerPixel(zoom: number, lat: number): number {
 /** Which couriers have a 3D figure. Ships keep their engraved sprites. */
 export const HAS_3D: Record<TransportId, boolean> = { foot: true, horse: true, coach: true, train: true, sail: false, steamer: false, pigeon: true, airmail: true }
 
-/** The chase view of each courier: how close, and how steeply the map is tilted. */
+/** The chase view of each courier: how close, and how steeply the map is tilted. Close enough that a figurine a few metres long reads well. */
 export const CHASE: Record<TransportId, { zoom: number; pitch: number }> = {
-  foot: { zoom: 16.2, pitch: 56 }, horse: { zoom: 15.9, pitch: 56 }, coach: { zoom: 15.6, pitch: 55 }, train: { zoom: 14.6, pitch: 54 },
+  foot: { zoom: 18.7, pitch: 56 }, horse: { zoom: 18.6, pitch: 56 }, coach: { zoom: 18.2, pitch: 55 }, train: { zoom: 17.2, pitch: 54 },
   sail: { zoom: 6.4, pitch: 0 }, steamer: { zoom: 6.4, pitch: 0 },
-  pigeon: { zoom: 14.2, pitch: 52 }, airmail: { zoom: 12.8, pitch: 52 },
+  pigeon: { zoom: 18.9, pitch: 52 }, airmail: { zoom: 17.5, pitch: 52 },
 }
-/** below this zoom the figure would be a speck: the engraved sprite takes over */
-export function min3dZoom(mode: TransportId): number { return CHASE[mode].zoom - 4.6 }
+/** below this zoom the figure would be held up only by its minimum size: the engraved sprite takes over */
+export function min3dZoom(mode: TransportId): number { return CHASE[mode].zoom - 2.6 }
 
-/** Size of the figure relative to full size: steady near the chase zoom, a little smaller far out, a little larger close in. */
-export function figureScale(zoom: number, mode: TransportId, small: boolean): number {
-  const ref = CHASE[mode].zoom
-  const far = Math.max(0, Math.min(1, (ref - 0.6 - zoom) / 4))
-  const near = Math.max(0, Math.min(1.6, zoom - ref))
-  return (small ? 0.8 : 1) * (1 - 0.42 * far) * Math.pow(2, 0.4 * near)
+/** Smallest the figure gets on screen (its `span`, in pixels) while the map draws out, before the sprite takes over. */
+const FLOOR_PX = { wide: 20, small: 16 }
+
+/**
+ * World metres per model unit: the figure's own size on the ground, so that it grows and shrinks with the roads and houses.
+ * Only when the map draws far out is it held at a few pixels, so that it does not vanish before the sprite takes over.
+ */
+export function figureMetres(zoom: number, lat: number, metres: number, span: number, small: boolean): number {
+  const floor = ((small ? FLOOR_PX.small : FLOOR_PX.wide) * metresPerPixel(zoom, lat)) / span
+  return Math.max(metres, floor)
 }

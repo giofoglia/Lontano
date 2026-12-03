@@ -100,7 +100,7 @@ export function makeTrain(): Courier {
   let travelled = 0
   let crankA = 0
   return {
-    root, px: 20, wheelbase: 3.8, shadow: 'cast', blob: [4.6, 1.9],
+    root, metres: 3.0, span: 6, wheelbase: 3.8, shadow: 'cast', blob: [4.6, 1.9],
     update(p: Pose) {
       const go = p.go
       const v = 5.5 * go

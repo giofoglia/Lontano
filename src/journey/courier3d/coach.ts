@@ -109,7 +109,7 @@ export function makeCoach(): Courier {
   let ph = 0
   const tau = Math.PI * 2
   return {
-    root, px: 42, wheelbase: 3.2, shadow: 'cast', blob: [5.2, 1.8],
+    root, metres: 2.1, span: 3.2, wheelbase: 3.2, shadow: 'cast', blob: [5.2, 1.8],
     update(p: Pose) {
       const go = p.go
       const cad = 1.25 * (0.2 + 0.8 * go)

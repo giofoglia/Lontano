@@ -257,8 +257,10 @@ export interface Pose {
 
 export interface Courier {
   root: THREE.Group
-  /** on-screen pixels per model unit at full size */
-  px: number
+  /** metres on the ground per model unit: the figure's size in the world (a figurine, two to three times life) */
+  metres: number
+  /** the extent (model units) the chase camera sees from behind: height, or wingspan for a flyer; kept above a few pixels when far out */
+  span: number
   /** distance (model units) between the two route points that give the heading */
   wheelbase: number
   /** 'cast': slanted shadow of a figure on the ground; 'under': shadow straight below a flyer */
