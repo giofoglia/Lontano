@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import './app/strings'
 import { useT } from './lib/i18n'
 import { useStore } from './lib/store'
@@ -5,8 +6,11 @@ import { useRoute } from './lib/router'
 import { useNow } from './lib/clock'
 import { AuthScreen, Mailbox, LetterScreen, Write, Friends, Office, Crest } from './app/screens'
 
+const Lab = lazy(() => import('./lab/Lab'))
+
 export default function App() {
   const t = useT(); const s = useStore(); const route = useRoute(); const n = useNow(30000)
+  if (route[0] === 'lab') return <Suspense fallback={<div className="loading"><Crest /></div>}><Lab /></Suspense>
   if (s.status === 'out') return <AuthScreen />
   if (s.status === 'loading' || !s.users.some(u => u.id === s.meId)) return <div className="loading" aria-live="polite"><Crest /></div>
   const unread = s.letters.filter(l => l.toId === s.meId && l.arrivesAt <= n && !l.openedAt).length

@@ -304,7 +304,7 @@ export function Friends() {
 
 /* ---------- Post office (settings) ---------- */
 export function Office() {
-  const t = useT(); const lang = useLang(); const { me } = useUsers()
+  const t = useT(); const lang = useLang(); const { me, isAdmin } = useUsers()
   const [name, setName] = useState(me?.name ?? ''); const [place, setPlace] = useState<Place | null>(me?.place ?? null)
   const [saved, setSaved] = useState(false)
   if (!me) return null
@@ -323,6 +323,8 @@ export function Office() {
           <div className="field"><span>{t('app.onb.city')}</span><PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
           <button className="btn" disabled={!name.trim() || !place}>{t(saved ? 'app.office.saved' : 'app.office.save')}</button>
         </form></section>
+      {isAdmin && <section className="sheet"><h2>{t('app.office.lab')}</h2><p>{t('app.office.labLead')}</p>
+        <a className="btn" href="#/lab">{t('app.office.labGo')}</a></section>}
       <section className="sheet"><p className="fine">{t('app.office.install')}</p>
         <button className="btn" onClick={() => { signOut(); go('') }}>{t('app.office.signOut')}</button></section>
     </main>)

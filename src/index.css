@@ -63,7 +63,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .field { display: block; margin-bottom: 1rem; }
 .field > span { display: block; font-family: var(--font-type); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: .25rem; }
-.field input, .page input[type=text], .page input:not([type]) { width: 100%; min-height: 44px; padding: .4rem .6rem; background: #fffaf0; border: 1px solid var(--line); border-bottom: 2px solid var(--ink-soft); border-radius: var(--radius); font-size: 1.05rem; }
+.field > input, .invites input { width: 100%; min-height: 44px; padding: .4rem .6rem; background: #fffaf0; border: 1px solid var(--line); border-bottom: 2px solid var(--ink-soft); border-radius: var(--radius); font-size: 1.05rem; }
 .row-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; }
 .row-actions.sticky { position: sticky; bottom: 0; padding: .7rem 0 max(.7rem, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--paper) 30%); justify-content: space-between; z-index: 5; }
 .langs { display: flex; gap: .4rem; justify-content: center; margin-top: 1rem; }
