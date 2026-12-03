@@ -5,9 +5,10 @@ import { useNow } from '../lib/clock'
 import { useStore, signIn, signOut, bootstrap, checkInvite, acceptInvite, sendLetter, markOpened, ensureContent, updateProfile, createInvite, loadInvites, inviteLink } from '../lib/store'
 import type { StoredLetter } from '../lib/store'
 import { go } from '../lib/router'
-import { fmtDate, fmtDuration, fmtKm } from '../lib/format'
+import { fmtDate, fmtDateShort, fmtDuration, fmtKm } from '../lib/format'
 import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, TRANSPORTS } from '../journey'
 import { LetterComposer, LetterView, Envelope } from '../composer'
+import { IconQuill, IconSeal, IconOpen, IconSent, PlainEnvelope } from './icons'
 
 const useUsers = () => {
   const s = useStore()
@@ -112,40 +113,75 @@ export function Mailbox() {
   const sent = letters.filter(l => l.fromId === me.id).sort((a, b) => b.sentAt - a.sentAt)
   const lists = { arrived, incoming, sent }
   const unread = arrived.filter(l => !l.openedAt).length
+  const parts = [
+    unread === 1 ? t('app.box.waiting1') : unread > 1 ? t('app.box.waitingN', { n: String(unread) }) : '',
+    incoming.length === 1 ? t('app.box.coming1') : incoming.length > 1 ? t('app.box.comingN', { n: String(incoming.length) }) : '',
+  ].filter(Boolean)
+  const summary = parts.length ? parts.join(', ') + '.' : t('app.box.quiet')
   return (
-    <main className="page">
-      <header className="page-head"><h1>{t('app.box.of', { name: me.name })}</h1><p className="sub">{me.place.name}{me.place.country ? ', ' + me.place.country : ''}</p></header>
-      <div className="tabs" role="tablist">
-        {(['arrived', 'incoming', 'sent'] as Tab[]).map(k => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-            {t('app.box.' + k)} <span className="count">{lists[k].length}</span>{k === 'arrived' && unread > 0 && <span className="dot" aria-label={t('app.box.new')} />}
-          </button>))}
+    <main className="box">
+      <header className="counter">
+        <div className="counter-in">
+          <StampDeco />
+          <h1>{t('app.box.title')}</h1>
+          <p className="counter-sub">{summary}</p>
+          <div className="tabs" role="tablist">
+            {(['arrived', 'incoming', 'sent'] as Tab[]).map(k => (
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+                {t('app.box.' + k)}<span className={'count' + (k === 'arrived' && unread > 0 ? ' hot' : '')}>{lists[k].length}</span>
+              </button>))}
+          </div>
+        </div>
+      </header>
+      <div className="box-body">
+        {lists[tab].length === 0
+          ? <div className="empty"><PlainEnvelope /><p>{t('app.box.empty' + tab[0].toUpperCase() + tab.slice(1))}</p><button className="btn primary" onClick={() => go('write')}><IconQuill />{t('app.nav.writeLong')}</button></div>
+          : <ul className="cards">{lists[tab].map(l => <LetterCard key={l.id} letter={l} meId={me.id} from={byId.get(l.fromId)} to={byId.get(l.toId)} n={n} />)}</ul>}
       </div>
-      {lists[tab].length === 0
-        ? <div className="empty"><p>{t('app.box.empty' + tab[0].toUpperCase() + tab.slice(1))}</p><button className="btn primary" onClick={() => go('write')}>{t('app.write.who')}</button></div>
-        : <ul className="cards">{lists[tab].map(l => <LetterCard key={l.id} letter={l} meId={me.id} from={byId.get(l.fromId)} to={byId.get(l.toId)} n={n} />)}</ul>}
     </main>
   )
+}
+
+function StampDeco() {
+  return (
+    <svg className="counter-deco" viewBox="0 0 92 92" aria-hidden="true" focusable="false">
+      <rect x="4" y="4" width="84" height="84" fill="var(--green-deep)" /><rect x="9" y="9" width="74" height="74" fill="none" stroke="var(--brass-light)" strokeDasharray="3 3" />
+      <circle cx="46" cy="46" r="24" fill="none" stroke="var(--brass-light)" strokeWidth="1.2" />
+      <path d="M34 54c3-9 9-14 14-14s8 4 10 10M46 40V30l6 3" fill="none" stroke="var(--brass-light)" strokeWidth="1.2" strokeLinecap="round" />
+      <text x="46" y="78" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="7" fill="var(--brass-light)" letterSpacing="1.5">LONTANO</text>
+    </svg>)
 }
 
 function LetterCard({ letter: l, meId, from, to, n }: { letter: StoredLetter; meId: string; from?: User; to?: User; n: number }) {
   const t = useT()
   if (!from || !to) return null
   const mine = l.fromId === meId; const arrived = l.arrivesAt <= n
+  const opened = !!l.openedAt
+  // a letter you have not opened yet stays a surprise: plain white envelope until the seal is broken
+  const secret = !mine && !opened
+  const Mark = arrived ? (opened || mine ? IconOpen : IconSeal) : null
+  const Courier = TRANSPORTS[l.transport]?.icon
+  const status = arrived
+    ? mine ? t('app.box.deliveredOn', { d: fmtDateShort(l.arrivesAt) }) + ', ' + (opened ? t('app.box.read') : t('app.box.unread')).toLowerCase()
+      : opened ? t('app.box.arrivedOn', { d: fmtDateShort(l.arrivesAt) }) + ', ' + t('app.box.read').toLowerCase()
+      : t('app.box.arrivedShort', { d: fmtDateShort(l.arrivesAt) }) + ', ' + t('app.box.stillSealed')
+    : t('app.box.arrivesIn', { d: fmtDuration(l.arrivesAt - n) })
+  const progress = Math.max(0, Math.min(1, (n - l.sentAt) / Math.max(1, l.arrivesAt - l.sentAt)))
+  const modes = [...new Set(l.journey.legs.map(g => g.mode))].map(m => t(TRANSPORTS[m].nameKey).toLowerCase())
   return (
     <li>
-      <a className="card" href={'#/letter/' + l.id}>
-        <div className="card-env"><Envelope design={l.design} from={from} to={to} sealed={!l.openedAt} size="sm" /></div>
+      <a className={'card' + (arrived && !mine && !opened ? ' is-new' : '')} href={'#/letter/' + l.id}>
+        <div className="card-env">{secret ? <PlainEnvelope travelling={!arrived} /> : <Envelope design={l.design} from={from} to={to} sealed={false} size="sm" />}</div>
         <div className="card-body">
           <h3>{mine ? t('app.box.to', { name: to.name }) : t('app.box.from', { name: from.name })}
-            {!mine && arrived && !l.openedAt && <span className="badge">{t('app.box.new')}</span>}</h3>
-          <p className="route">{from.place.name} → {to.place.name} · {fmtKm(l.journey.totalKm)}</p>
-          <p className="status">{arrived
-            ? (mine ? t('app.box.deliveredOn', { d: fmtDate(l.arrivesAt) }) + ' · ' + (l.openedAt ? t('app.box.read') : t('app.box.unread'))
-                    : l.openedAt ? t('app.box.arrivedOn', { d: fmtDate(l.arrivesAt) }) : t('app.box.sealed'))
-            : t('app.box.arrivesIn', { d: fmtDuration(l.arrivesAt - n) })}</p>
+            {!mine && arrived && !opened && <span className="badge">{t('app.box.new')}</span>}</h3>
+          <p className="route">{from.place.name} · {to.place.name}, {fmtKm(l.journey.totalKm)}</p>
+          <p className={'status' + (opened || (mine && arrived) ? ' is-done' : '')}>{Mark ? <Mark /> : Courier ? <Courier size={18} /> : <IconSent />} {status}</p>
         </div>
-        {!arrived && <div className="card-map"><JourneyTracker letter={l} from={from} to={to} compact /></div>}
+        {!arrived && <div className="card-journey">
+          <div className="card-map"><JourneyTracker letter={l} from={from} to={to} compact /></div>
+          <p className="leg"><span>{t('app.box.by', { t: modes.join(', ') })}</span><strong>{Math.round(progress * 100)}%</strong></p>
+        </div>}
       </a>
     </li>
   )

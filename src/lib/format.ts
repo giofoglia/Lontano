@@ -5,6 +5,11 @@ export function fmtDate(ms: number, withTime = false) {
     ? { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }
     : { day: 'numeric', month: 'long', year: 'numeric' }).format(ms)
 }
+/** short postmark date: "2 Dec" this year, "12 Nov 2025" otherwise */
+export function fmtDateShort(ms: number) {
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear()
+  return new Intl.DateTimeFormat(loc(), sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(ms).replace(/\.$/, '')
+}
 /** "12 days, 4 hours" style duration, coarse on purpose */
 export function fmtDuration(ms: number) {
   if (ms <= 0) return t('app.dur.now')
