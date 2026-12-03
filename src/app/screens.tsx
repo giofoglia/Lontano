@@ -8,7 +8,7 @@ import { go } from '../lib/router'
 import { fmtDate, fmtDateShort, fmtDuration, fmtKm } from '../lib/format'
 import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, haversineKm, TRANSPORTS } from '../journey'
 import { LetterComposer, LetterView, Envelope } from '../composer'
-import { IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
+import { IconMail, IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
 
 const useUsers = () => {
   const s = useStore()
@@ -53,42 +53,74 @@ export function AuthScreen() {
     }
   }
   return (
-    <main className="onb">
-      <div className="sheet onb-sheet">
-        <div className="crest" aria-hidden="true"><Crest /></div>
+    <main className="door">
+      <div className="door-brand">
+        <Stamp />
         <h1 className="brand">Lontano</h1>
         <p className="tagline">{t('app.tagline')}</p>
-        <hr className="rule" />
-        {mode === 'wait' ? <p className="fine" aria-live="polite">{t('app.auth.wait')}</p> : <>
-          <h2>{t(mode === 'login' ? 'app.auth.loginTitle' : mode === 'setup' ? 'app.auth.setupTitle' : invite!.returning ? 'app.auth.resetTitle' : 'app.onb.title')}</h2>
-          {inviteBad && <p className="error" role="alert">{t('app.auth.badInvite')}</p>}
-          <p>{t(mode === 'login' ? 'app.auth.loginLead' : mode === 'setup' ? 'app.auth.setupLead' : invite!.returning ? 'app.auth.resetLead' : 'app.onb.lead')}</p>
-          <form onSubmit={submit}>
-            {mode === 'join'
-              ? <label className="field"><span>{t('app.auth.email')}</span><input value={invite!.email} readOnly autoComplete="username" /></label>
-              : <label className="field"><span>{t('app.auth.email')}</span>
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" inputMode="email" /></label>}
-            {needsProfile && <>
-              <label className="field"><span>{t('app.onb.name')}</span>
-                <input value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} /></label>
-              <div className="field"><span>{t('app.onb.city')}</span>
-                <PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
-            </>}
-            <label className="field"><span>{t(mode === 'login' ? 'app.auth.password' : 'app.auth.newPassword')}</span>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? undefined : 8} /></label>
-            {err && <p className="error" role="alert">{err}</p>}
-            <button className="btn primary" disabled={!ok || busy}>{t(busy ? 'app.auth.busy' : mode === 'login' ? 'app.auth.loginGo' : 'app.onb.go')}</button>
-          </form>
-          {mode === 'login' && <p className="fine">{t('app.auth.loginNote')}</p>}
-          {inviteBad && <button className="btn small" onClick={() => { dropInviteParam(); setToken(null) }}>{t('app.auth.toLogin')}</button>}
-        </>}
-        <div className="langs">
+        <CompassDeco />
+      </div>
+      <div className="door-side">
+        <div className="window">
+          {mode === 'wait' ? <p className="fine" aria-live="polite">{t('app.auth.wait')}</p> : <>
+            <h2>{t(mode === 'login' ? 'app.auth.loginTitle' : mode === 'setup' ? 'app.auth.setupTitle' : invite!.returning ? 'app.auth.resetTitle' : 'app.onb.title')}</h2>
+            {inviteBad && <p className="error" role="alert">{t('app.auth.badInvite')}</p>}
+            <p className="window-lead">{t(mode === 'login' ? 'app.auth.loginLead' : mode === 'setup' ? 'app.auth.setupLead' : invite!.returning ? 'app.auth.resetLead' : 'app.onb.lead')}</p>
+            <form onSubmit={submit}>
+              {mode === 'join'
+                ? <label className="field"><span>{t('app.auth.email')}</span><input value={invite!.email} readOnly autoComplete="username" /></label>
+                : <label className="field"><span>{t('app.auth.email')}</span>
+                    <input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" inputMode="email" /></label>}
+              {needsProfile && <>
+                <label className="field"><span>{t('app.onb.name')}</span>
+                  <input value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} /></label>
+                <div className="field"><span>{t('app.onb.city')}</span>
+                  <PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
+              </>}
+              <label className="field"><span>{t(mode === 'login' ? 'app.auth.password' : 'app.auth.newPassword')}</span>
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? undefined : 8} /></label>
+              {err && <p className="error" role="alert">{err}</p>}
+              <button className="btn primary wide" disabled={!ok || busy}><IconMail />{t(busy ? 'app.auth.busy' : mode === 'login' ? 'app.auth.loginGo' : 'app.onb.go')}</button>
+            </form>
+            {mode === 'login' && <p className="fine center">{t('app.auth.loginNote')}</p>}
+            {inviteBad && <button className="btn small" onClick={() => { dropInviteParam(); setToken(null) }}>{t('app.auth.toLogin')}</button>}
+          </>}
+        </div>
+        <div className="langs door-langs">
           <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
           <button className={lang === 'it' ? 'on' : ''} onClick={() => setLang('it')}>Italiano</button>
         </div>
       </div>
     </main>
   )
+}
+
+/** The stamp from the app icon, drawn with the app's own fonts. */
+export function Stamp({ size = 84 }: { size?: number }) {
+  const dots: string[] = []
+  for (let x = 172; x <= 852; x += 40) dots.push(`M${x} 150m-13 0a13 13 0 1 0 26 0a13 13 0 1 0-26 0M${x} 874m-13 0a13 13 0 1 0 26 0a13 13 0 1 0-26 0`)
+  for (let y = 190; y < 874; y += 40) dots.push(`M172 ${y}m-13 0a13 13 0 1 0 26 0a13 13 0 1 0-26 0M852 ${y}m-13 0a13 13 0 1 0 26 0a13 13 0 1 0-26 0`)
+  return (
+    <svg className="stamp" viewBox="0 0 1024 1024" width={size} height={size} aria-hidden="true" focusable="false">
+      <rect width="1024" height="1024" fill="var(--green)" />
+      <rect x="172" y="150" width="680" height="724" fill="var(--paper-light)" />
+      <path d={dots.join('')} fill="var(--green)" />
+      <rect x="214" y="192" width="596" height="640" fill="none" stroke="var(--brass)" strokeWidth="6" />
+      <rect x="228" y="206" width="568" height="612" fill="none" stroke="var(--brass)" strokeWidth="2" />
+      <text x="512" y="300" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="52" letterSpacing="16" fill="var(--green)">LONTANO</text>
+      <text x="512" y="660" textAnchor="middle" fontFamily="Playfair Display, Georgia, serif" fontSize="400" fontStyle="italic" fill="var(--green)">L</text>
+      <text x="512" y="780" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="44" letterSpacing="10" fill="var(--wax)">SLOW POST</text>
+    </svg>)
+}
+
+function CompassDeco() {
+  const ticks = Array.from({ length: 32 }, () => `M0 -38V-35`)
+  return (
+    <svg className="door-compass" viewBox="-50 -50 100 100" aria-hidden="true" focusable="false" fill="none" stroke="currentColor">
+      <circle r="38" strokeWidth=".9" /><circle r="30" strokeWidth=".4" />
+      {ticks.map((d, i) => <path key={i} d={d} strokeWidth=".5" transform={`rotate(${i * 11.25})`} />)}
+      <path d="M0 0L-4 -4L0 -34ZM0 0L4 4L0 34ZM0 0L4 -4L34 0ZM0 0L-4 4L-34 0ZM0 0L4 -4L0 -34ZM0 0L-4 4L0 34ZM0 0L4 4L34 0ZM0 0L-4 -4L-34 0Z" fill="currentColor" stroke="none" />
+    </svg>)
 }
 
 export function Crest() {

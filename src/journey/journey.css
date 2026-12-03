@@ -286,7 +286,7 @@
 .tariff-row:first-child { border-top: 0; }
 .tariff-row:hover:not(:disabled):not([aria-checked='true']) { background: rgba(180,134,44,.08); }
 .tariff-row:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
-.tariff-row[aria-checked='true'] { background: #fdf8ec; box-shadow: inset 0 0 0 2px var(--brass), 0 2px 8px rgba(30,42,34,.15); border-top-color: transparent; z-index: 1; }
+.tariff-row[aria-checked='true'] { background: #fdf8ec; box-shadow: inset 0 0 0 2px var(--lj-wax), 0 2px 8px rgba(30,42,34,.15); border-top-color: transparent; z-index: 1; }
 .tariff-row[aria-checked='true']::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; background: var(--wax); border-radius: 0 2px 2px 0; }
 .tariff-row[aria-checked='true'] + .tariff-row { border-top-color: transparent; }
 .tariff-row[aria-checked='true'] .tariff-eta b { color: var(--wax); }
@@ -315,10 +315,10 @@
 }
 @container (min-width: 620px) and (max-width: 860px) { .tariff-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lj-place-field { position: relative; display: flex; }
-.lj-place input { width: 100%; font: inherit; font-size: 18px; color: inherit; padding: 9px 34px 8px 34px; background: var(--lj-paper-light); border: 1px solid var(--lj-ink); border-radius: 2px; box-shadow: inset 0 1px 3px rgba(46,33,24,.18); }
+.lj-place input { width: 100%; font: inherit; font-size: 18px; color: inherit; padding: 8px 34px 6px 28px; background: transparent; border: 0; border-bottom: 1.5px solid var(--lj-ink); border-radius: 0; min-height: 42px; }
 .lj-place input::placeholder { color: var(--lj-ink-soft); font-style: italic; opacity: .8; }
-.lj-place input:focus { outline: 2px solid var(--lj-brass); outline-offset: 1px; }
-.lj-place-pin { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--lj-wax); pointer-events: none; }
+.lj-place input:focus { outline: 0; border-bottom-color: var(--lj-wax); box-shadow: 0 1.5px 0 var(--lj-wax); }
+.lj-place-pin { position: absolute; left: 4px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--lj-wax); pointer-events: none; }
 .lj-place-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; background: none; color: var(--lj-ink-soft); font-size: 20px; line-height: 1; cursor: pointer; border-radius: 50%; }
 .lj-place-clear:hover { color: var(--lj-wax); }
 .lj-place-clear:focus-visible { outline: 2px solid var(--lj-brass); }

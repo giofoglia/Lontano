@@ -4,17 +4,17 @@ import { useT } from './lib/i18n'
 import { useStore } from './lib/store'
 import { useRoute } from './lib/router'
 import { useNow } from './lib/clock'
-import { AuthScreen, Mailbox, LetterScreen, Write, Friends, Office, Crest } from './app/screens'
+import { AuthScreen, Mailbox, LetterScreen, Write, Friends, Office, Stamp } from './app/screens'
 import { IconMail, IconFriends, IconOffice, IconQuill } from './app/icons'
 
 const Lab = lazy(() => import('./lab/Lab'))
 
 export default function App() {
   const t = useT(); const s = useStore(); const route = useRoute(); const n = useNow(30000)
-  if (route[0] === 'lab') return <Suspense fallback={<div className="loading"><Crest /></div>}><Lab /></Suspense>
+  if (route[0] === 'lab') return <Suspense fallback={<div className="loading"><Stamp size={72} /></div>}><Lab /></Suspense>
   if (s.status === 'out') return <AuthScreen />
   const me = s.users.find(u => u.id === s.meId)
-  if (s.status === 'loading' || !me) return <div className="loading" aria-live="polite"><Crest /></div>
+  if (s.status === 'loading' || !me) return <div className="loading" aria-live="polite"><Stamp size={72} /></div>
   const unread = s.letters.filter(l => l.toId === s.meId && l.arrivesAt <= n && !l.openedAt).length
   const [r, arg] = route
   const composing = r === 'write' && !!arg
@@ -28,7 +28,7 @@ export default function App() {
   return (
     <div className={'shell' + (composing ? ' composing' : '')}>
       <aside className="side" aria-label={t('app.nav.aria')}>
-        <a className="logo" href="#/"><Crest /><span>Lontano</span></a>
+        <a className="logo" href="#/"><Stamp size={30} /><span>Lontano</span></a>
         <nav className="side-nav">{links}
           <a className="side-write" href="#/write"><IconQuill />{t('app.nav.writeLong')}</a>
         </nav>
@@ -36,7 +36,7 @@ export default function App() {
           <span className="side-me-txt"><strong>{me.name}</strong>{me.place.name}{me.place.country ? ', ' + me.place.country : ''}</span></a>
       </aside>
       <header className="topband">
-        <a className="logo" href="#/"><Crest /><span>Lontano</span></a>
+        <a className="logo" href="#/"><Stamp size={30} /><span>Lontano</span></a>
         <a className="avatar" href="#/office" aria-label={t('app.nav.office')}>{me.name.trim().charAt(0).toUpperCase()}</a>
       </header>
       <div className="content">
