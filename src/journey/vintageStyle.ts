@@ -153,20 +153,20 @@ export function vintageStyle(lang: Lang): StyleSpecification {
     },
     // engraver's textures, only near the ground: tree tufts in the woods, tufts of grass, furrowed fields
     {
-      id: 'farmland', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 10, filter: ['all', isPoly, cls('farmland')],
-      paint: { 'fill-pattern': 'lj-p-farm', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0, 11.5, 0.8, 17, 0.6] },
+      id: 'farmland', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 10, maxzoom: 17, filter: ['all', isPoly, cls('farmland')],
+      paint: { 'fill-pattern': 'lj-p-farm', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0, 11.5, 0.8, 16, 0.7, 17, 0] },
     },
     {
-      id: 'wood-hatch', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 10, filter: ['all', isPoly, cls('wood')],
-      paint: { 'fill-pattern': 'lj-p-wood', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0, 11.5, 0.85, 17, 0.6] },
+      id: 'wood-hatch', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 10, maxzoom: 17, filter: ['all', isPoly, cls('wood')],
+      paint: { 'fill-pattern': 'lj-p-wood', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0, 11.5, 0.85, 16, 0.7, 17, 0] },
     },
     {
-      id: 'grass-hatch', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 12, filter: ['all', isPoly, cls('grass')],
-      paint: { 'fill-pattern': 'lj-p-grass', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 13.5, 0.8] },
+      id: 'grass-hatch', type: 'fill', source: src, 'source-layer': 'landcover', minzoom: 12, maxzoom: 17, filter: ['all', isPoly, cls('grass')],
+      paint: { 'fill-pattern': 'lj-p-grass', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0, 13.5, 0.8, 16, 0.7, 17, 0] },
     },
     {
-      id: 'cemetery-hatch', type: 'fill', source: src, 'source-layer': 'landuse', minzoom: 13, filter: ['all', isPoly, cls('cemetery')],
-      paint: { 'fill-pattern': 'lj-p-cemetery', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 14, 0.9] },
+      id: 'cemetery-hatch', type: 'fill', source: src, 'source-layer': 'landuse', minzoom: 13, maxzoom: 17, filter: ['all', isPoly, cls('cemetery')],
+      paint: { 'fill-pattern': 'lj-p-cemetery', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 14, 0.9, 16, 0.8, 17, 0] },
     },
     { id: 'park', type: 'fill', source: src, 'source-layer': 'park', minzoom: 9, filter: isPoly, paint: { 'fill-color': C.wood, 'fill-opacity': 0.14 } },
     {
@@ -318,9 +318,9 @@ export function vintageStyle(lang: Lang): StyleSpecification {
     label('label-quarter', 'place', cls('suburb', 'quarter', 'neighbourhood'), {
       'text-font': CAPS, 'text-transform': 'uppercase', 'text-max-width': 9,
       'text-letter-spacing': ['interpolate', ['linear'], ['zoom'], 12.5, 0.2, 16, 0.4],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, ['match', ['get', 'class'], 'suburb', 11, 9.5], 16, ['match', ['get', 'class'], 'suburb', 14, 12]],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, ['match', ['get', 'class'], 'suburb', 11.5, 10.5], 16, ['match', ['get', 'class'], 'suburb', 15, 13.5]],
       'symbol-sort-key': ['get', 'rank'], 'text-pitch-alignment': 'viewport',
-    }, { 'text-color': '#7a5f47', 'text-halo-width': 1.6, 'text-opacity': ['interpolate', ['linear'], ['zoom'], 16, 1, 16.8, 0] }, { minzoom: 12.5, maxzoom: 16.8 }),
+    }, { 'text-color': '#654631', 'text-halo-width': 1.6, 'text-opacity': ['interpolate', ['linear'], ['zoom'], 16, 1, 16.8, 0] }, { minzoom: 12.5, maxzoom: 16.8 }),
     label('label-hamlet', 'place', cls('hamlet', 'isolated_dwelling'), {
       'text-font': ITALIC, 'text-size': 12,
     }, { 'text-color': C.inkSoft }, { minzoom: 12.5 }),
