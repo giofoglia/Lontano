@@ -214,7 +214,7 @@ export function bake(p: Painter, wantMaps = false): { canvas: HTMLCanvasElement;
     O[k] = (R * a + 26 * sa * (1 - a)) / oa; O[k + 1] = (Gc * a + 16 * sa * (1 - a)) / oa; O[k + 2] = (B * a + 8 * sa * (1 - a)) / oa; O[k + 3] = oa * 255
   }
   const cv = document.createElement('canvas'); cv.width = w; cv.height = hh
-  cv.getContext('2d')!.putImageData(out, 0, 0)
+  cv.getContext('2d', { willReadFrequently: true })!.putImageData(out, 0, 0)
   return { canvas: cv, maps }
 }
 

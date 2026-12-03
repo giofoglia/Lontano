@@ -10,9 +10,12 @@ import { OBJECTS } from './objects'
 
 export const PAINTERS: Record<string, Paint> = { ...FLORA, ...LEAVES, ...PLUMES, ...PAPERS, ...OBJECTS }
 
-/** pixels per unit: a keepsake is 100 x 140 units */
-export const TIERS = { thumb: 2.6, full: 6 }
-export type Tier = keyof typeof TIERS
+/** pixels per unit (a keepsake is 100 x 140 units): pictures are painted at the smallest of these that is sharp */
+export const SCALES = [1.2, 1.8, 2.6, 3.8, 5.4]
+export function scaleFor(cssWidth: number, dpr: number) {
+  const need = (cssWidth * Math.min(3, Math.max(1, dpr))) / 100 / 0.94
+  return SCALES.find(s => s >= need) ?? SCALES[SCALES.length - 1]
+}
 
 let fonts: Promise<unknown> | null = null
 /** the printed keepsakes need their typefaces before they are painted */
@@ -25,6 +28,8 @@ function fontsReady() {
   return fonts
 }
 
+export const hasPainter = (id: string) => id in PAINTERS
+
 export function paintKeepsake(id: string, S: number, wantMaps = false): { canvas: HTMLCanvasElement; maps?: Maps } | null {
   const fn = PAINTERS[id]
   if (!fn) return null
@@ -33,19 +38,45 @@ export function paintKeepsake(id: string, S: number, wantMaps = false): { canvas
   return bake(p, wantMaps)
 }
 
+// Finished pictures are kept as blob URLs for the session and, in production, in the Cache API so
+// that the next visit does not paint them again. Bump VERSION whenever a painter changes.
+const VERSION = 'k3'
+const STORE = 'lontano-keepsakes'
+const persist = !import.meta.env.DEV && typeof caches !== 'undefined'
 const urls = new Map<string, Promise<string | null>>()
+const done = new Map<string, string>()
 let chain: Promise<unknown> = Promise.resolve()
 const pause = () => new Promise<void>(r => { const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler; if (s?.yield) s.yield().then(r); else setTimeout(r, 0) })
 
+async function fromStore(key: string): Promise<Blob | null> {
+  if (!persist) return null
+  try { const c = await caches.open(STORE); const r = await c.match('/__keepsakes/' + key); return r ? await r.blob() : null } catch { return null }
+}
+function toStore(key: string, b: Blob) {
+  if (!persist) return
+  caches.open(STORE).then(c => c.put('/__keepsakes/' + key, new Response(b, { headers: { 'content-type': b.type } }))).catch(() => {})
+}
+
+/** the URL if this picture is already finished */
+export const peekKeepsake = (id: string, S: number) => done.get(id + '@' + S) ?? null
+
 /** Blob URL of a keepsake picture; painted once, one at a time, off the critical path. */
-export function keepsakeUrl(id: string, tier: Tier): Promise<string | null> {
-  const key = id + '@' + tier
+export function keepsakeUrl(id: string, S: number): Promise<string | null> {
+  const key = id + '@' + S
   let u = urls.get(key)
   if (!u) {
-    u = chain.then(fontsReady).then(pause).then(() => {
-      const out = paintKeepsake(id, TIERS[tier])
-      if (!out) return null
-      return new Promise<string | null>(res => out.canvas.toBlob(b => res(b ? URL.createObjectURL(b) : null), 'image/webp', 0.92))
+    const cached = fromStore(VERSION + '/' + key)
+    u = chain.then(() => cached).then(async hit => {
+      let b = hit
+      if (!b) {
+        await fontsReady(); await pause()
+        const out = paintKeepsake(id, S)
+        if (!out) return null
+        b = await new Promise<Blob | null>(res => out.canvas.toBlob(res, 'image/webp', 0.9))
+        if (b) toStore(VERSION + '/' + key, b)
+      }
+      if (!b) return null
+      const url = URL.createObjectURL(b); done.set(key, url); return url
     }).catch(() => null)
     chain = u
     urls.set(key, u)

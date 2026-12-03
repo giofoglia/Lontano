@@ -245,7 +245,7 @@ function Stationery({ me, friend, design, setDesign }: { me: User; friend: User;
           <section className="sheet"><h2>Keepsakes <span className="count">{KEEPSAKES.length}</span></h2>
             <p className="fine">Tap to slip up to {MAX_ATTACHMENTS} into the letter.</p>
             {keepsakesByGroup().map(g => <div key={g.group} className="lab-family"><h3 className="fine">{t(g.nameKey)} ({g.keepsakes.length})</h3>
-              <div className="lab-grid">{g.keepsakes.map(k => <button key={k.id} className={'tile' + (hasKeepsake(k.id) ? ' on' : '')} onClick={() => toggleKeepsake(k.id, k.kind)} title={t(k.nameKey)}><KeepsakeArt id={k.id} width={54} /><small>{t(k.nameKey)}</small></button>)}</div></div>)}</section>
+              <div className="lab-grid ks-lab-grid">{g.keepsakes.map(k => <button key={k.id} className={'tile' + (hasKeepsake(k.id) ? ' on' : '')} onClick={() => toggleKeepsake(k.id, k.kind)} title={t(k.nameKey)}><KeepsakeArt id={k.id} width={68} /><small>{t(k.nameKey)}</small></button>)}</div></div>)}</section>
         </div>
 
         <div className="lab-preview">

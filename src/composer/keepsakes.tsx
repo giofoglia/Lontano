@@ -1,10 +1,11 @@
-// Public entry point of the keepsake catalogue. The artwork lives in ./catalog/keeps*.tsx.
+// Public entry point of the keepsake catalogue. The pictures are painted by ./catalog/keeps.
 import { KEEPSAKE_GROUPS } from './catalog/keepKit'
 import type { KeepsakeDef, KeepsakeGroup } from './catalog/keepKit'
 import { KEEPS_1 } from './catalog/keeps1'
 import { KEEPS_2 } from './catalog/keeps2'
 import './catalog.css'
 import './catalog/strings'
+import { KeepImg } from './catalog/keeps/view'
 
 export type { KeepsakeDef, KeepsakeGroup }
 export { KEEPSAKE_GROUPS }
@@ -23,12 +24,11 @@ export function keepsakeById(id: string): KeepsakeDef | undefined {
   return byId.get(id)
 }
 
-export function KeepsakeArt({ id, width = 80, className }: { id: string; width?: number | string; className?: string }) {
-  const k = keepsakeById(id)
-  if (!k) return null
-  return (
-    <svg className={className} width={width} viewBox="0 0 100 140" aria-hidden="true" style={{ aspectRatio: '100 / 140', height: 'auto', overflow: 'visible' }}>
-      {k.art}
-    </svg>
-  )
+/** A keepsake as a photograph-like picture of the real object resting on the page, with its shadow.
+ *  Painted once per size into a cached bitmap (see ./catalog/keeps/render.ts). */
+export function KeepsakeArt({ id, width = 80, className, alt, eager }: { id: string; width?: number | string; className?: string; alt?: string; eager?: boolean }) {
+  if (!keepsakeById(id)) return null
+  return <KeepImg id={id} width={width} className={className} alt={alt} eager={eager} />
 }
+
+export { KeepsakeStage } from './catalog/keeps/view'

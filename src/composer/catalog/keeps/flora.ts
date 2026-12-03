@@ -183,7 +183,7 @@ const clover: Paint = p => {
 
 const rosepetals: Paint = p => {
   p.lift = 0.6; p.ks = 0.4
-  const set: [number, number, number, number, number, HSL][] = [[28, 52, 30, 21, -24, [348, 56, 42]], [72, 46, 28, 20, 38, [352, 60, 48]], [48, 92, 31, 22, 170, [344, 52, 38]], [80, 106, 24, 17, 100, [356, 56, 52]], [22, 112, 22, 16, -120, [340, 50, 44]]]
+  const set: [number, number, number, number, number, HSL][] = [[28, 52, 30, 21, -24, [348, 56, 42]], [66, 46, 26, 19, 38, [352, 60, 48]], [48, 92, 31, 22, 170, [344, 52, 38]], [70, 106, 22, 16, 100, [356, 56, 52]], [22, 112, 22, 16, -120, [340, 50, 44]]]
   for (const [x, y, l, w, a, c] of set) {
     const path = petal(p, x, y, l, w, a, { col: c, tip: [c[0] - 6, c[1] + 6, c[2] - 8], base: [46, 60, 84], veins: 30, k: 1.75, notch: 0.06, a: 0.97, blend: 'source-over', h: 0.3, crease: 4, wob: 0.14, edge: 1, sh: 0.6, va: 0.26 })
     // dried rims curl up and catch the light

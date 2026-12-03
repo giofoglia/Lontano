@@ -6,7 +6,7 @@ import './composer.css'
 import './stationery.css'
 import { MARGIN_BOTTOM, PAGE_H, PAGE_W, quantizeHeight } from './geometry'
 import { PaperSheet } from './papers'
-import { keepsakeById } from './keepsakes'
+import { KeepsakeArt, KeepsakeStage, keepsakeById } from './keepsakes'
 import { AttachmentCard, SheetStage, rotationFor, useTextMetrics } from './sheet'
 
 export interface LetterViewProps {
@@ -67,7 +67,13 @@ export function LetterView({ design }: LetterViewProps) {
               // spilled from the envelope: each thing lands a little off the others
               <li key={a.id} className={'is-' + a.kind} style={{ ['--dx' as string]: `${Math.round(rotationFor(a.id + 'x') * 3)}px`, ['--dy' as string]: `${Math.round(rotationFor(a.id + 'y') * 2) + (i % 2 ? 10 : 0)}px` }}>
                 <button type="button" className="lc-att-btn" onClick={() => setZoom(a)} aria-label={t('composer.view.enlarge', { what: label(a) })}>
-                  <AttachmentCard att={a} family={m.family} ink={design.inkColor} />
+                  {a.kind !== 'photo'
+                    // the object itself, lying where it fell, with its own shadow: no card behind it
+                    ? <span className="ks-onpage" style={{ transform: `rotate(${(rotationFor(a.id) * 1.6).toFixed(1)}deg)` }}>
+                        <KeepsakeArt id={a.src} width="100%" />
+                        {a.caption && <span className="ks-onpage-cap" style={{ fontFamily: m.family }}>{a.caption}</span>}
+                      </span>
+                    : <AttachmentCard att={a} family={m.family} ink={design.inkColor} />}
                 </button>
               </li>
             ))}
@@ -76,9 +82,13 @@ export function LetterView({ design }: LetterViewProps) {
       )}
       {zoom && (
         <div className="lc-lightbox" role="dialog" aria-modal="true" aria-label={label(zoom)} onClick={() => setZoom(null)}>
-          <div className={'lc-lightbox-card is-' + zoom.kind} onClick={e => e.stopPropagation()}>
-            <AttachmentCard att={{ ...zoom, id: 'zoom' }} family={m.family} ink={design.inkColor} />
-          </div>
+          {zoom.kind !== 'photo'
+            ? <div className="lc-lightbox-card is-keepsake ks-zoom" onClick={e => e.stopPropagation()}>
+                <KeepsakeStage id={zoom.src} name={t(keepsakeById(zoom.src)?.nameKey ?? 'composer.att.keepsake')} note={zoom.caption} noteFont={m.family} />
+              </div>
+            : <div className={'lc-lightbox-card is-' + zoom.kind} onClick={e => e.stopPropagation()}>
+                <AttachmentCard att={{ ...zoom, id: 'zoom' }} family={m.family} ink={design.inkColor} />
+              </div>}
           <button ref={closeRef} type="button" className="lc-btn lc-lightbox-close" onClick={() => setZoom(null)}>{t('composer.close')}</button>
         </div>
       )}

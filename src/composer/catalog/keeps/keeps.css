@@ -1,0 +1,43 @@
+/* Keepsakes as pictures resting on the page (see view.tsx). */
+.ks-art { position: relative; display: inline-block; vertical-align: middle; aspect-ratio: 100 / 140; max-width: 100%; line-height: 0; }
+.ks-art img { display: block; width: 100%; height: 100%; animation: ks-in .35s ease-out; -webkit-user-drag: none; user-select: none; }
+/* a cheap stand-in while the picture is painted: the faint shadow of something lying there */
+.ks-ph { position: absolute; inset: 18% 22% 14% 18%; border-radius: 46% 40% 44% 50%; background: radial-gradient(closest-side, rgba(70,50,28,.13), rgba(70,50,28,0)); animation: ks-breathe 1.6s ease-in-out infinite alternate; }
+.ks-art.is-missing .ks-ph { animation: none; opacity: .5; }
+@keyframes ks-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ks-breathe { from { opacity: .45; } to { opacity: 1; } }
+
+/* the enlarged view: the object on a sheet of laid paper under a lamp at the top left */
+.lc-lightbox .lc-lightbox-card.ks-zoom { display: block; width: min(92vw, 460px, 54vh); max-height: none; padding: clamp(10px, 3vw, 22px) clamp(10px, 3vw, 22px) 12px; border-radius: 2px;
+  background:
+    radial-gradient(120% 90% at 18% 8%, rgba(255,250,236,.55), rgba(255,250,236,0) 60%),
+    radial-gradient(140% 120% at 100% 100%, rgba(92,64,30,.2), rgba(92,64,30,0) 55%),
+    repeating-linear-gradient(90deg, rgba(110,84,50,.035) 0 1px, rgba(0,0,0,0) 1px 5px),
+    #e9dcc0;
+  box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 18px 50px rgba(0,0,0,.5), 0 3px 8px rgba(0,0,0,.35); }
+.ks-stage { width: 100%; margin: 0; display: grid; gap: .4rem; justify-items: center; }
+.ks-stage-obj { position: relative; width: 100%; aspect-ratio: 100 / 140; perspective: 900px; transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d; will-change: transform; touch-action: none; }
+.ks-stage-obj .ks-stage-low { position: absolute; inset: 0; width: 100% !important; transition: opacity .4s; }
+.ks-stage-cv { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .4s; }
+.ks-stage-obj.is-live .ks-stage-cv { opacity: 1; }
+.ks-stage-obj.is-live .ks-stage-low { opacity: 0; }
+.ks-stage-cap { display: grid; gap: .15rem; justify-items: center; text-align: center; color: #3a2a1a; }
+.ks-stage-name { font-family: var(--font-type); font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: #5a4430; }
+.ks-stage-note { font-size: clamp(1.15rem, 4.2vw, 1.5rem); line-height: 1.2; transform: rotate(-1.2deg); }
+/* the composer's attachment card: the picture carries its own shadow now */
+.lc-att.is-keepsake.is-keepsake { filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ks-art img, .ks-ph { animation: none; }
+  .ks-stage-obj { transform: none; }
+}
+
+/* in the letter view: the keepsakes spill out beside the letter, no card behind them */
+.lc-view .lc-view-atts li:not(.is-photo) .lc-att-btn { position: relative; }
+.lc-view .ks-onpage { display: grid; justify-items: center; gap: .1rem; }
+.lc-view .ks-onpage .ks-art { width: 100%; }
+.lc-view .ks-onpage-cap { font-family: var(--font-type); font-size: .7rem; letter-spacing: .04em; color: #f1e3c4; text-align: center; opacity: .85; }
+
+/* the Lab's keepsake grid: one sheet of paper with the things laid out on it */
+.lab-grid.ks-lab-grid { gap: .2rem; padding: .6rem; border-radius: 3px; background: radial-gradient(120% 70% at 12% 0%, rgba(255,251,240,.6), rgba(255,251,240,0) 60%), #ebe0c6; box-shadow: inset 0 0 0 1px rgba(120,90,50,.18), inset 0 2px 8px rgba(90,64,34,.12); }
+.ks-lab-grid .tile { background: transparent; border-color: transparent; }
+.ks-lab-grid .tile:hover { background: rgba(255,255,255,.3); }

@@ -88,7 +88,7 @@ const table: Record<string, Record<string, Pair>> = {
     map: ['Map fragment', 'Frammento di mappa'], music: ['Sheet music scrap', 'Frammento di spartito'], clipping: ['Newspaper clipping', 'Ritaglio di giornale'],
     telegram: ['Telegram', 'Telegramma'], recipe: ['Recipe card', 'Ricetta'], bookmark: ['Bookmark', 'Segnalibro'], postcard: ['Postcard corner', 'Angolo di cartolina'],
     thread: ['Skein of thread', 'Matassina di filo'], lace: ['Scrap of lace', 'Ritaglio di pizzo'], seahorse: ['Dried seahorse', 'Cavalluccio marino'], shell: ['Scallop shell', 'Conchiglia'],
-    coin: ['Coin rubbing', 'Ricalco di moneta'], wing: ['Butterfly wing', 'Ala di farfalla'], key: ['Old key', 'Vecchia chiave'], teatag: ['Tea tag', 'Etichetta del tè'],
+    coin: ['Old coin', 'Moneta antica'], wing: ['Butterfly wing', 'Ala di farfalla'], key: ['Old key', 'Vecchia chiave'], teatag: ['Tea tag', 'Etichetta del tè'],
     matchbook: ['Matchbook cover', 'Bustina di fiammiferi'], sketch: ['Pencil sketch', 'Schizzo a matita'], silhouette: ['Silhouette portrait', 'Ritratto a silhouette'],
     tag: ['Luggage tag', 'Cartellino da bagaglio'],
   },

@@ -176,7 +176,7 @@ export function KeepsakePicker({ onPick, disabled }: { onPick: (id: string) => v
             {filter === 'all' && <h4 className="lc-family-title">{t(g.nameKey)}</h4>}
             <div className="lc-grid is-keeps">
               {g.keepsakes.map(k => (
-                <Tile key={k.id} named label={t(k.nameKey)} onClick={() => onPick(k.id)} disabled={disabled}><KeepsakeArt id={k.id} width={48} /></Tile>
+                <Tile key={k.id} named label={t(k.nameKey)} onClick={() => onPick(k.id)} disabled={disabled}><KeepsakeArt id={k.id} width={60} /></Tile>
               ))}
             </div>
           </div>
