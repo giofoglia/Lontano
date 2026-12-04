@@ -11,8 +11,32 @@ const loadRender = () => (modP ??= import('./render').then(m => (mod = m)))
 
 const dpr = () => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1)
 
-/** One keepsake as a picture resting on the page. Shows a faint placeholder until it is painted. */
-export function KeepImg({ id, width = 80, className, alt = '', eager }: { id: string; width?: number | string; className?: string; alt?: string; eager?: boolean }) {
+// photographed keepsakes (public/keeps: 600 x 840, and 120 x 168 under t/ for the lists); the painted
+// ones remain as the fallback for any id without a photograph
+const PHOTOS = new Set(('violet pansy forgetmenot lavender daisy poppy edelweiss clover rosepetals buttercup fern ginkgo maple oak olive ivy '
+  + 'feather feather-jay feather-pheasant feather-peacock feather-owl feather-swan ticket steamer theatre tram luggage-label calling-card '
+  + 'playing-card map music clipping telegram recipe bookmark postcard ribbon thread lace seahorse shell coin wing key teatag matchbook '
+  + 'sketch silhouette tag').split(' '))
+
+type KeepImgProps = { id: string; width?: number | string; className?: string; alt?: string; eager?: boolean }
+
+/** One keepsake as a picture resting on the page. */
+export function KeepImg(props: KeepImgProps) {
+  return PHOTOS.has(props.id) ? <PhotoKeep {...props} /> : <PaintedKeep {...props} />
+}
+
+function PhotoKeep({ id, width = 80, className, alt = '', eager }: KeepImgProps) {
+  const small = typeof width === 'number' && width <= 100
+  const style: CSSProperties = { width: typeof width === 'number' ? width + 'px' : width }
+  return (
+    <span className={'ks-art is-ready is-photo' + (className ? ' ' + className : '')} style={style} role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true}>
+      <img src={`${import.meta.env.BASE_URL}keeps/${small ? 't/' : ''}${id}.webp`} alt="" draggable={false} decoding="async" loading={eager ? 'eager' : 'lazy'} />
+    </span>
+  )
+}
+
+/** A painted keepsake. Shows a faint placeholder until it is painted. */
+function PaintedKeep({ id, width = 80, className, alt = '', eager }: { id: string; width?: number | string; className?: string; alt?: string; eager?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [src, setSrc] = useState<string | null>(() => (mod && typeof width === 'number' ? mod.peekKeepsake(id, mod.scaleFor(width, dpr())) : null))
   const [missing, setMissing] = useState(false)
@@ -120,6 +144,11 @@ export function KeepsakeStage({ id, name, note, noteFont }: { id: string; name: 
     const onMove = (e: PointerEvent) => { const r = el.getBoundingClientRect(); tgt.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)); tgt.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1)); kick() }
     const onLeave = () => { tgt.x = 0; tgt.y = 0; kick() }
     const onTilt = (e: DeviceOrientationEvent) => { if (e.gamma == null || e.beta == null) return; tgt.x = Math.max(-1, Math.min(1, e.gamma / 25)); tgt.y = Math.max(-1, Math.min(1, (e.beta - 40) / 25)); kick() }
+    if (PHOTOS.has(id)) {
+      // a photograph: no relighting, only the tilt under the finger
+      if (!still) { el.addEventListener('pointermove', onMove); el.addEventListener('pointerleave', onLeave) }
+      return () => { gone = true; cancelAnimationFrame(raf); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerleave', onLeave) }
+    }
     // paint after the dialog has appeared; the cached picture shows meanwhile
     const timer = setTimeout(() => {
       loadRender().then(m => {

@@ -1,0 +1,31 @@
+/* ---------- the enclose step: keepsakes dropped on the table ---------- */
+.kt { position: relative; container-type: size; width: 100%; max-width: 680px; margin: 0 auto; height: max(420px, calc(100vh - 340px)); }
+.kt-letter { position: absolute; left: 50%; top: 50%; width: 46cqw; aspect-ratio: 2.1; translate: -50% -50%; rotate: -4deg; border-radius: 1px;
+  box-shadow: 0 1px 1px rgba(0,0,0,.35), 3px 8px 16px rgba(0,0,0,.45); }
+/* a letter folded in three: the top panel, its fold, and the edge of the panel tucked beneath */
+.kt-letter i { position: absolute; left: 0; right: 0; pointer-events: none; }
+.kt-letter i:first-child { inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(0,0,0,.04) 60%, rgba(0,0,0,.1)),
+  repeating-linear-gradient(90deg, rgba(120,90,50,.03) 0 1px, transparent 1px 3px); }
+.kt-letter i:last-child { top: 33%; height: 2px; background: linear-gradient(180deg, rgba(0,0,0,.16), rgba(255,255,255,.3)); }
+.kt-empty { position: absolute; left: 50%; bottom: 8%; translate: -50% 0; width: min(90%, 26rem); margin: 0; text-align: center;
+  font-style: italic; font-size: 1.05rem; color: #e9d8b4; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.kt-item { position: absolute; width: min(36cqw, 31cqh); translate: -50% -50%; padding: 0; border: 0; background: none; cursor: pointer; color: inherit; font: inherit;
+  animation: kt-drop .7s cubic-bezier(.25,.6,.3,1) backwards; }
+.kt-item.is-photo { width: min(40cqw, 36cqh); }
+.kt-item .ks-art.is-photo img { filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)) drop-shadow(2px 8px 9px rgba(0,0,0,.4)); }
+.kt-item:focus-visible { outline: 2px solid #e6c477; outline-offset: 6px; border-radius: 3px; }
+.kt-item[aria-pressed='true'] .ks-art.is-photo img { filter: drop-shadow(0 0 1.5px rgba(255,226,160,.95)) drop-shadow(0 0 7px rgba(255,214,140,.55)) drop-shadow(2px 8px 9px rgba(0,0,0,.4)); }
+.kt-item[aria-pressed='true'] .lc-att.is-photo { outline: 1.5px solid rgba(255,226,160,.8); outline-offset: 3px; }
+.kt-item .lc-att-caption { font-size: clamp(.85rem, 3.4cqw, 1.2rem); }
+/* it falls from the hand: larger and shadowless, then it lands and settles */
+@keyframes kt-drop {
+  0% { opacity: 0; transform: translateY(-14%) scale(1.22); filter: drop-shadow(0 26px 22px rgba(0,0,0,.15)); }
+  60% { opacity: 1; transform: translateY(1%) scale(.985); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .kt-item { animation: none; } }
+.rm-root[data-lit='false'] .kt { filter: brightness(.5) saturate(.6); transition: filter .6s; }
+@media (max-width: 760px) {
+  .kt { height: 54vh; min-height: 340px; }
+  .kt-item { width: min(42cqw, 33cqh); }
+}

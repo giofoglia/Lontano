@@ -15,6 +15,7 @@ import { KeepsakeArt, keepsakeById, keepsakesByGroup } from './keepsakes'
 import { SealDesk, StampAlbum } from './catalog/pickers'
 import { ENVELOPE_STYLES, ENVELOPE_FAMILIES, EnvelopeArt } from './envelopes'
 import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
+import { KeepTable } from './table/KeepTable'
 import { DrawingCanvas } from './DrawingCanvas'
 import type { DrawingHandle, DrawingState } from './DrawingCanvas'
 import { clearDraft, loadDraft, saveDraft } from './draft'
@@ -597,7 +598,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
           )}
           <DeskSheet sample={(id === 'paper' || id === 'hand' || id === 'ink') && !design.text.trim()} design={design} update={update} drawing={drawing} tool={tool} size={pen.size} extraH={extraH} drawRef={drawRef} onDrawState={setDrawState} recipient={recipient} />
         </div>
-        {atts.length > 0 && (id === 'enclose' || id === 'write') && (
+        {atts.length > 0 && id === 'write' && (
           <ul className="lc-desk-atts" aria-label={t('composer.att.title')}>
             {atts.map(a => <li key={a.id}><AttachmentCard att={a} family={m.family} ink={design.inkColor} /></li>)}
           </ul>
@@ -623,6 +624,14 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
             </figure>
           )}
         </div>
+      </div>
+      {under}
+    </div>
+  )
+  const table = (
+    <div className="lc-desk-main">
+      <div className="dk-pad">
+        <KeepTable atts={atts} selected={attSel} onSelect={setAttSel} paper={m.paper.color} family={m.family} ink={design.inkColor} />
       </div>
       {under}
     </div>
@@ -653,7 +662,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         waxColor={design.envelope.sealColor} fontFamily={m.family} enclosed={atts.length} />}
 
       <div className="lc-desk">
-        {onSheet ? sheet : id === 'post' ? post : envelopes}
+        {id === 'enclose' ? table : onSheet ? sheet : id === 'post' ? post : envelopes}
         <section className="lc-panel" ref={panelRef} aria-labelledby={sealUid + 'ph'}>
           <h3 className="lc-panel-head" id={sealUid + 'ph'} ref={panelHead} tabIndex={-1}>
             {t('composer.flow.q.' + id)}
