@@ -1,97 +1,81 @@
-// Public entry point of the stamp catalogue. The designs live in ./catalog/stamps*.tsx.
-import type { ReactNode } from 'react'
-import { hash } from './geometry'
-import { Ctx, STAMP_SERIES, stampOutline } from './catalog/stampKit'
-import type { StampDef, StampSeries } from './catalog/stampKit'
-import { STAMPS_1 } from './catalog/stamps1'
-import { STAMPS_2 } from './catalog/stamps2'
-import { STAMPS_3 } from './catalog/stamps3'
-import { STAMPS_4 } from './catalog/stamps4'
+// Public entry point of the stamp catalogue. Every stamp is a cut-out image (public/stamps/<id>.webp)
+// taken from engraved sheets of ten; the list and the names live in ./catalog/stampImages.ts.
 import './catalog.css'
 import './catalog/strings'
+import { STAMP_ROWS, STAMP_SERIES } from './catalog/stampImages'
+import type { StampSeries } from './catalog/stampImages'
 
-export type { StampDef, StampSeries }
+export type { StampSeries }
 export { STAMP_SERIES }
+
+export interface StampDef {
+  id: string
+  nameKey: string
+  series: StampSeries
+  /** denomination printed on the stamp */
+  value: string
+  /** size of the piece of paper in stamp units (a standard stamp is about 60 x 72) */
+  w: number
+  h: number
+  /** image URL */
+  src: string
+}
 
 /** Size of a standard upright definitive. Other formats are measured in the same units. */
 export const STAMP_W = 60
 export const STAMP_H = 72
 
-export const STAMPS: StampDef[] = [...STAMPS_1, ...STAMPS_2, ...STAMPS_3, ...STAMPS_4]
+const BASE = import.meta.env.BASE_URL
+export const STAMPS: StampDef[] = STAMP_ROWS.map(([id, series, value, w, h]) => ({
+  id, series, value, w, h, nameKey: 'composer.stamp.' + id, src: BASE + 'stamps/' + id + '.webp',
+}))
 
 /** i18n key of a series heading. */
 export const stampSeriesKey = (s: StampSeries) => 'composer.stampSeries.' + s
 
-/** Catalogue grouped by series, in display order (empty series are left out). */
+/** Catalogue grouped by series, in display order. */
 export function stampsBySeries(): { series: StampSeries; nameKey: string; stamps: StampDef[] }[] {
   return STAMP_SERIES.map(series => ({ series, nameKey: stampSeriesKey(series), stamps: STAMPS.filter(s => s.series === series) })).filter(g => g.stamps.length)
 }
 
 const byId = new Map(STAMPS.map(s => [s.id, s]))
+/** Letters written before the image catalogue carry ids that no longer exist: they get the first stamp. */
 export function stampById(id: string): StampDef {
   return byId.get(id) ?? STAMPS[0]
 }
 
-/** Paper size of a stamp in stamp units (60 x 72 for a standard definitive). */
+/** Paper size of a stamp in stamp units. */
 export function stampSize(id: string): { w: number; h: number } {
   const s = stampById(id)
   return { w: s.w, h: s.h }
 }
 
-function shiftOf(s: StampDef): [number, number] {
-  if (s.shift) return s.shift
-  if (s.perf === 'imperf' || s.shape !== 'rect') return [0, 0]
-  const h = hash('centring' + s.id)
-  const loose = h % 4 === 0 ? 1.15 : 0.4
-  return [(((h >>> 3) % 200) / 100 - 1) * loose, (((h >>> 11) % 200) / 100 - 1) * loose]
-}
-
-const cache = new Map<string, ReactNode>()
-
-function build(s: StampDef, flat: boolean): ReactNode {
-  const c = new Ctx(s, flat)
-  const outline = stampOutline(s)
-  const [sx, sy] = shiftOf(s)
-  const clip = `ls-${s.id}-o`
-  const tinted = (s.paper ?? '').length > 0
+/**
+ * Stamp artwork as SVG content. A standard stamp fills a 60 x 72 box; other formats keep the same
+ * scale and are anchored to the top right corner of that box (wider stamps grow to the left).
+ * `flat` leaves out the drop shadow (cheap thumbnails).
+ */
+export function StampArt({ id, flat }: { id: string; flat?: boolean }) {
+  const s = stampById(id)
+  const f = 'ls-sh-' + s.id
   return (
     <g transform={`translate(${STAMP_W - s.w} 0)`}>
-      {!flat && <path d={outline} fill="#2a1a0c" opacity=".3" transform="translate(.55 1)" />}
-      <path d={outline} fill={c.p} />
-      {!flat && <path d={outline} fill="url(#lsPaperTex) none" />}
-      <clipPath id={clip}><path d={outline} /></clipPath>
-      <g clipPath={`url(#${clip})`}>
-        <g transform={`translate(${sx.toFixed(2)} ${sy.toFixed(2)})`}>{s.art(c)}</g>
-      </g>
-      {!flat && <path d={outline} fill="url(#lsInkTex) none" opacity={tinted ? 0.45 : 0.9} />}
-      {!flat && s.toned && <path d={outline} fill="url(#lsGum) none" />}
-      {!flat && <path d={outline} fill="url(#lsAge) none" />}
-      <path d={outline} fill="none" stroke="#5a3d1c" strokeOpacity=".38" strokeWidth=".22" />
+      {!flat && (
+        <filter id={f} x="-10%" y="-10%" width="125%" height="125%">
+          <feDropShadow dx=".5" dy=".9" stdDeviation=".6" floodColor="#2a1a0c" floodOpacity=".35" />
+        </filter>
+      )}
+      <image href={s.src} x="0" y="0" width={s.w} height={s.h} preserveAspectRatio="none" filter={flat ? undefined : `url(#${f})`} />
     </g>
   )
 }
 
-/**
- * Stamp artwork as SVG content. A standard stamp fills a 60 x 72 box; other formats keep the same
- * scale and are anchored to the top right corner of that box (wider stamps grow to the left).
- * `flat` is the cheap rendering for thumbnails: even tones instead of engraved lines, no textures.
- */
-export function StampArt({ id, flat }: { id: string; flat?: boolean }) {
-  const s = stampById(id)
-  const key = s.id + (flat ? '|f' : '')
-  let art = cache.get(key)
-  if (!art) { art = build(s, !!flat); cache.set(key, art) }
-  return <>{art}</>
-}
-
-/** A stamp as its own <svg>. `width` is the width of a standard stamp: larger formats come out proportionally larger. */
-export function Stamp({ id, width = 60, className, flat }: { id: string; width?: number; className?: string; flat?: boolean }) {
+/** A stamp as an <img>. `width` is the width of a standard stamp: larger formats come out proportionally larger. */
+export function Stamp({ id, width = 60, className }: { id: string; width?: number; className?: string; flat?: boolean }) {
   const s = stampById(id)
   const k = width / STAMP_W
   return (
-    <svg className={'ls-stamp' + (className ? ' ' + className : '')} width={(s.w + 3) * k} height={(s.h + 3.5) * k}
-      viewBox={`${STAMP_W - s.w - 1.2} -1 ${s.w + 3} ${s.h + 3.5}`} aria-hidden="true">
-      <StampArt id={s.id} flat={flat} />
-    </svg>
+    <img className={'ls-stamp' + (className ? ' ' + className : '')} src={s.src} width={Math.round(s.w * k)} height={Math.round(s.h * k)}
+      alt="" loading="lazy" decoding="async" draggable={false} />
   )
 }

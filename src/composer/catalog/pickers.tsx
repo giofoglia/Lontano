@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useT } from '../../lib/i18n'
-import { STAMPS, Stamp, stampById, stampsBySeries } from '../stamps'
+import { Stamp, stampById, stampsBySeries } from '../stamps'
 import { SEAL_LETTERS, SEAL_TRIMS, WAX_COLORS, WaxSeal, isLetterEmblem, parseSealEmblem, sealEmblemsByGroup, sealLetter, waxSwatch, withSealEmblem, withSealLetter, withSealTrim } from '../seals'
 import type { SealTrim, WaxColorDef } from '../seals'
 import { KEEPSAKES, KeepsakeArt, keepsakesByGroup } from '../keepsakes'
@@ -32,38 +32,33 @@ function Tile({ selected, label, onClick, children, named, disabled, className }
   )
 }
 
-// ---------- stamps ----------
-export function StampPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+// ---------- stamps: an album, one page per series ----------
+export function StampAlbum({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const t = useT()
-  const groups = stampsBySeries()
   const current = stampById(value)
-  const [filter, setFilter] = useState<string>(current.series)
-  const shown = filter === 'all' ? groups : groups.filter(g => g.series === filter)
   return (
-    <div className="lk-picker">
-      <div className="lk-current">
-        <span className="lk-current-art"><Stamp id={current.id} width={current.w > 80 ? 84 : 104} /></span>
-        <span className="lk-current-text">
+    <div className="lk-album">
+      <div className="lk-chosen">
+        <span className="lk-chosen-art"><Stamp id={current.id} width={current.w > 64 ? 70 : 84} /></span>
+        <span className="lk-chosen-text">
+          <small>{t('composer.stamp.chosen')}</small>
           <strong>{t(current.nameKey)}</strong>
           <span>{t('composer.stampSeries.' + current.series)}</span>
-          <span className="lk-count">{t('composer.pick.count', { n: STAMPS.length })}</span>
         </span>
       </div>
-      <Chips value={filter} onChange={setFilter} label={t('composer.stamp.title')} options={groups.map(g => ({ id: g.series as string, name: t(g.nameKey), n: g.stamps.length }))} />
-      <div className="lk-scroll">
-        {shown.map(g => (
-          <div key={g.series} className="lc-family">
-            {filter === 'all' && <h4 className="lc-family-title">{t(g.nameKey)}</h4>}
-            <div className="lc-grid is-stamps lk-stamps">
-              {g.stamps.map(s => (
-                <Tile key={s.id} selected={value === s.id} label={t(s.nameKey)} onClick={() => onChange(s.id)} className={s.w > 64 ? 'is-wide' : undefined}>
-                  <Stamp id={s.id} width={s.w > 64 ? 46 : 50} flat />
-                </Tile>
-              ))}
-            </div>
+      {stampsBySeries().map(g => (
+        <section key={g.series} className="lk-page" aria-label={t(g.nameKey)}>
+          <h4 className="lk-page-title">{t(g.nameKey)}</h4>
+          <div className="lk-page-grid">
+            {g.stamps.map(s => (
+              <button key={s.id} type="button" className={'lk-mount' + (value === s.id ? ' is-selected' : '')} aria-pressed={value === s.id}
+                aria-label={t(s.nameKey)} title={t(s.nameKey)} onClick={() => onChange(s.id)}>
+                <Stamp id={s.id} width={64} />
+              </button>
+            ))}
           </div>
-        ))}
-      </div>
+        </section>
+      ))}
     </div>
   )
 }

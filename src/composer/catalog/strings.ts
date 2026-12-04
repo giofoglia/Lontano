@@ -98,6 +98,6 @@ const en: Record<string, string> = {}, it: Record<string, string> = {}
 for (const [prefix, entries] of Object.entries(table)) {
   for (const [id, [e, i]] of Object.entries(entries)) { en[prefix + id] = e; it[prefix + id] = i }
 }
-Object.assign(en, { 'composer.pick.all': 'All', 'composer.pick.count': '{n} designs', 'composer.pick.search': 'Search' })
-Object.assign(it, { 'composer.pick.all': 'Tutti', 'composer.pick.count': '{n} disegni', 'composer.pick.search': 'Cerca' })
+Object.assign(en, { 'composer.pick.all': 'All', 'composer.pick.count': '{n} designs', 'composer.pick.search': 'Search', 'composer.stamp.chosen': 'Your stamp' })
+Object.assign(it, { 'composer.pick.all': 'Tutti', 'composer.pick.count': '{n} disegni', 'composer.pick.search': 'Cerca', 'composer.stamp.chosen': 'Il tuo francobollo' })
 registerStrings({ en, it })

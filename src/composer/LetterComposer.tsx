@@ -9,10 +9,10 @@ import { CUSTOM_PAPER_DEFAULT, PAPERS, PAPER_FAMILIES, PaperSheet, PaperThumb, p
 import { INKS } from './inks'
 import { FONTS } from './fonts'
 import { HandSample } from './HandSample'
-import { STAMPS, Stamp, stampById, stampsBySeries } from './stamps'
+import { STAMPS } from './stamps'
 import { SEAL_EMBLEMS, WAX_COLORS, WaxSeal, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealEmblem } from './seals'
 import { KeepsakeArt, keepsakeById, keepsakesByGroup } from './keepsakes'
-import { SealPicker, StampPicker } from './catalog/pickers'
+import { SealPicker, StampAlbum } from './catalog/pickers'
 import { ENVELOPE_STYLES, ENVELOPE_FAMILIES, EnvelopeArt } from './envelopes'
 import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
 import { DrawingCanvas } from './DrawingCanvas'
@@ -39,7 +39,6 @@ const withCurrent = <T extends { id: string }>(row: T[], current: T | undefined)
 const firstOfEach = <G, T>(groups: G[], items: (g: G) => T[], n: number) => groups.map(g => items(g)[0]).filter(Boolean).slice(0, n)
 const FONT_KINDS = ['script', 'hand', 'typewriter', 'serif'] as const
 const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest', 'navy', 'violet', 'black', 'ivory'])
-const CURATED_STAMPS = firstOfEach(stampsBySeries(), g => g.stamps, 8)
 const CURATED_EMBLEMS = firstOfEach(sealEmblemsByGroup(), g => g.emblems, 6)
 const KEEP_GROUPS = keepsakesByGroup()
 
@@ -301,7 +300,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       const panel = panelRef.current
       panel?.scrollTo({ top: 0 })
       // a long list opens on the choice already made
-      const pick = panel?.querySelector<HTMLElement>('.lc-envrow.is-selected, .lc-hand.is-selected')
+      const pick = panel?.querySelector<HTMLElement>('.lc-envrow.is-selected, .lc-hand.is-selected, .lk-mount.is-selected')
       if (panel && pick) {
         const pr = panel.getBoundingClientRect(), er = pick.getBoundingClientRect()
         if (er.bottom > pr.bottom - 24) panel.scrollTo({ top: er.top - pr.top - pr.height / 3 })
@@ -406,7 +405,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const curInk = INKS.find(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
   const curEnv = ENVELOPE_STYLES.find(e => e.id === design.envelope.styleId)
   const isEnvTinted = !!curEnv && curEnv.color.toLowerCase() !== design.envelope.color.toLowerCase()
-  const curStamp = stampById(design.envelope.stampId)
   const curEmblem = SEAL_EMBLEMS.find(e => e.id === emblemId)
   const curWax = WAX_COLORS.find(w => w.color.toLowerCase() === design.envelope.sealColor.toLowerCase())
 
@@ -591,16 +589,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         </label>
       </>
     ),
-    stamp: (
-      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.stamp', { n: STAMPS.length })}
-        row={<div className="lc-grid is-stamps lk-stamps lc-row">{withCurrent(CURATED_STAMPS, curStamp).map(s => (
-          <Swatch key={s.id} selected={design.envelope.stampId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ stampId: s.id })} className={s.w > 64 ? 'is-wide' : undefined}>
-            <Stamp id={s.id} width={s.w > 64 ? 50 : 46} flat />
-          </Swatch>
-        ))}</div>}>
-        <StampPicker value={design.envelope.stampId} onChange={sid => patchEnv({ stampId: sid })} />
-      </SeeAll>
-    ),
+    stamp: <StampAlbum value={design.envelope.stampId} onChange={sid => patchEnv({ stampId: sid })} />,
     seal: (
       <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.seal', { n: SEAL_EMBLEMS.length })}
         row={<>
