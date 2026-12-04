@@ -406,3 +406,16 @@ textarea.lc-ink-input::placeholder { color: currentColor; opacity: .38; }
   .lc-sheetfoot { flex-wrap: nowrap; margin-left: 12px; margin-right: 12px; }
   .lc-sheetfoot .lc-saved { font-size: 0; }
 }
+
+/* ---------- stamp and seal: the camera leans in on the envelope ---------- */
+.lc-envstage.is-stamp .lc-envfig, .lc-envstage.is-seal .lc-envfig { max-width: 640px; }
+.lc-envstage.is-stamp .lc-env.is-lg, .lc-envstage.is-seal .lc-env.is-lg { max-width: none; overflow: hidden; border-radius: 2px; }
+.lc-envstage.is-stamp .lc-env-svg, .lc-envstage.is-seal .lc-env-svg { overflow: hidden; transform: scale(var(--lc-zoom)); animation: lc-lean .9s cubic-bezier(.3,.1,.2,1) .15s backwards; }
+/* the stamp corner (stamp centre at 85%, 19% of the face), the wax seal (50%, 56%) */
+.lc-envstage.is-stamp .lc-env-svg { --lc-zoom: 2.2; transform-origin: 97% 5%; }
+.lc-envstage.is-seal .lc-env-svg { --lc-zoom: 2.1; transform-origin: 50% 56%; }
+@keyframes lc-lean { from { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .lc-envstage.is-stamp .lc-env-svg, .lc-envstage.is-seal .lc-env-svg { animation: none; } }
+@media (max-width: 760px) {
+  .lc-envstage.is-seal .lc-envfig, .lc-envstage.is-stamp .lc-envfig { max-width: min(100%, 420px); }
+}
