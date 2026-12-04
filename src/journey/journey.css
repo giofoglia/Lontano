@@ -317,6 +317,7 @@
 .lj-place-list li[aria-selected='true'] { background: rgba(140,31,31,.1); box-shadow: inset 3px 0 0 var(--lj-wax); }
 .lj-place-name { font-family: var(--lj-title); font-size: 18px; }
 .lj-place-detail { font-style: italic; color: var(--lj-ink-soft); font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lj-place-hint { margin: 5px 0 0; font-size: 14px; font-style: italic; color: var(--wax, #8c1f1f); }
 .lj-place-note { padding: 7px 12px; font-style: italic; color: var(--lj-ink-soft); font-size: 15px; cursor: default !important; }
 
 @media (prefers-reduced-motion: reduce) {

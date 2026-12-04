@@ -4,6 +4,7 @@ import './strings'
 import type { Place } from '../types'
 import { useT } from '../lib/i18n'
 import { localHits, mergeHits, searchPhoton, type PlaceHit } from './places'
+import { foldName } from './cities'
 
 export interface PlacePickerProps {
   value: Place | null
@@ -12,6 +13,8 @@ export interface PlacePickerProps {
 }
 
 const labelOf = (p: Place | null) => (p ? (p.country ? `${p.name}, ${p.country}` : p.name) : '')
+/** a suggestion whose name is exactly what was typed (accents and case aside) */
+const exactHit = (list: PlaceHit[], q: string) => { const f = foldName(q.split(',')[0].trim()); return f ? list.find(h => foldName(h.place.name) === f) : undefined }
 
 export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) {
   const t = useT()
@@ -40,18 +43,13 @@ export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) 
     const ctl = new AbortController()
     const timer = setTimeout(() => {
       searchPhoton(q, ctl.signal)
-        .then(remote => { setHits(mergeHits(local, remote)); setBusy(false) })
+        .then(remote => {
+          setHits(mergeHits(local, remote)); setBusy(false)
+        })
         .catch(e => { if (e?.name !== 'AbortError') setBusy(false) })
     }, 350)
     return () => { clearTimeout(timer); ctl.abort() }
   }, [text])
-
-  useEffect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => { if (root.current && !root.current.contains(e.target as Node)) { setOpen(false); typed.current = false; setText(labelOf(value)) } }
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
-  }, [open, value])
 
   const choose = (h: PlaceHit) => {
     typed.current = false
@@ -59,6 +57,23 @@ export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) 
     setText(labelOf(h.place))
     onChange(h.place)
   }
+
+  // Moving on without tapping a suggestion used to wipe the field, which looked as if the town could not be chosen.
+  // Now a town from the bundled list typed in full is taken as chosen (only those: a worldwide search would turn
+  // half a word into some village abroad); anything else stays as typed, with a word on what to do.
+  const leave = () => {
+    setOpen(false)
+    if (!typed.current) return
+    const h = exactHit(localHits(text), text)
+    if (h) choose(h)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => { if (root.current && !root.current.contains(e.target as Node)) leave() }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  })
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive(a => Math.min(hits.length - 1, a + 1)) }
@@ -68,6 +83,7 @@ export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) 
   }
 
   const showList = open && text.trim().length > 0
+  const unchosen = !open && text.trim().length > 0 && text !== labelOf(value)
   return (
     <div className="lj-place" ref={root}>
       <div className="lj-place-field">
@@ -80,7 +96,8 @@ export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) 
           placeholder={placeholder ?? t('journey.place.placeholder')}
           value={text}
           onChange={e => { typed.current = true; setText(e.target.value); setOpen(true) }}
-          onFocus={e => { e.target.select() }}
+          onFocus={e => { e.target.select(); if (unchosen) setOpen(true) }}
+          onBlur={() => { if (open) leave() }}
           onKeyDown={onKey}
         />
         {text && (
@@ -88,6 +105,7 @@ export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) 
             onClick={() => { typed.current = true; setText(''); setHits([]); setOpen(false); input.current?.focus() }}>×</button>
         )}
       </div>
+      {unchosen && <p className="lj-place-hint" role="status">{t('journey.place.pick')}</p>}
       {showList && (
         <ul className="lj-place-list" role="listbox" id={id + '-list'}>
           {hits.map((h, i) => (

@@ -49,6 +49,7 @@ registerStrings({
     'journey.place.searching': 'Asking the gazetteer…',
     'journey.place.none': 'No such place in the gazetteer.',
     'journey.place.clear': 'Clear',
+    'journey.place.pick': 'Choose your town from the list.',
     'journey.place.portOf': 'Port of {name}',
     'journey.place.stationOf': 'Station at {name}',
 
@@ -180,6 +181,7 @@ registerStrings({
     'journey.place.searching': 'Consulto il dizionario geografico…',
     'journey.place.none': 'Nessuna località con questo nome.',
     'journey.place.clear': 'Cancella',
+    'journey.place.pick': 'Scegli la tua località dall\'elenco.',
     'journey.place.portOf': 'Porto di {name}',
     'journey.place.stationOf': 'Stazione di {name}',
 
