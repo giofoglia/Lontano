@@ -135,3 +135,16 @@
 .lc-keep.is-in .lc-keep-pill { background: var(--green); color: var(--on-green); }
 .lc-keep:disabled { cursor: default; opacity: .45; }
 .lc-keep:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+
+/* ---------- envelope: a clean list, one envelope per row, grouped by kind ---------- */
+.lc-envrow { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: .8rem; width: 100%; min-height: 66px; padding: .3rem .6rem .3rem .4rem;
+  border: 0; border-bottom: 1px solid #e3d8bd; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.lc-envrow-art { display: block; width: 58px; filter: drop-shadow(0 1px 2px rgba(30,42,34,.25)); }
+.lc-envrow-art .lc-env-svg { overflow: hidden; }
+.lc-envrow-art svg { display: block; width: 100%; height: auto; }
+.lc-envrow-name { min-width: 0; font-size: 1rem; line-height: 1.2; overflow-wrap: anywhere; }
+.lc-envrow small { font-family: var(--font-type); font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); white-space: nowrap; }
+.lc-envrow:hover { background: rgba(31,61,49,.04); }
+.lc-envrow.is-selected { background: #fffaf0; box-shadow: inset 3px 0 0 var(--wax); }
+.lc-envrow:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.lc-inkown-well.is-env { background: conic-gradient(#e8dcc0, #c9d6e3, #cfdcc7, #e9d0d0, #2b3a5c, #a8835a, #e8dcc0); }

@@ -39,7 +39,6 @@ const withCurrent = <T extends { id: string }>(row: T[], current: T | undefined)
 const firstOfEach = <G, T>(groups: G[], items: (g: G) => T[], n: number) => groups.map(g => items(g)[0]).filter(Boolean).slice(0, n)
 const FONT_KINDS = ['script', 'hand', 'typewriter', 'serif'] as const
 const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest', 'navy', 'violet', 'black', 'ivory'])
-const CURATED_ENVS = firstOfEach(ENVELOPE_FAMILIES, f => ENVELOPE_STYLES.filter(e => e.family === f.id), 6)
 const CURATED_STAMPS = firstOfEach(stampsBySeries(), g => g.stamps, 8)
 const CURATED_EMBLEMS = firstOfEach(sealEmblemsByGroup(), g => g.emblems, 6)
 const KEEP_GROUPS = keepsakesByGroup()
@@ -299,7 +298,14 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     requestAnimationFrame(() => {
       const el = topRef.current
       if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
-      panelRef.current?.scrollTo({ top: 0 })
+      const panel = panelRef.current
+      panel?.scrollTo({ top: 0 })
+      // a long list opens on the choice already made
+      const pick = panel?.querySelector<HTMLElement>('.lc-envrow.is-selected, .lc-hand.is-selected')
+      if (panel && pick) {
+        const pr = panel.getBoundingClientRect(), er = pick.getBoundingClientRect()
+        if (er.bottom > pr.bottom - 24) panel.scrollTo({ top: er.top - pr.top - pr.height / 3 })
+      }
       if (focus) panelHead.current?.focus({ preventScroll: true })
     })
   }
@@ -394,16 +400,12 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} width={84} />
     </Swatch>
   )
-  const envSwatch = (s: typeof ENVELOPE_STYLES[number]) => (
-    <Swatch key={s.id} named selected={design.envelope.styleId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
-      <span className="lc-envthumb"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={142} /></span>
-    </Swatch>
-  )
   const emblemId = parseSealEmblem(design.envelope.sealEmblem).emblem
   const handText = recipient ? t('composer.hand.sample', { name: recipient.name.split(' ')[0] }) : t('composer.font.sample')
   const curFontScale = FONTS.find(f => f.id === design.fontId)?.scale
   const curInk = INKS.find(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
   const curEnv = ENVELOPE_STYLES.find(e => e.id === design.envelope.styleId)
+  const isEnvTinted = !!curEnv && curEnv.color.toLowerCase() !== design.envelope.color.toLowerCase()
   const curStamp = stampById(design.envelope.stampId)
   const curEmblem = SEAL_EMBLEMS.find(e => e.id === emblemId)
   const curWax = WAX_COLORS.find(w => w.color.toLowerCase() === design.envelope.sealColor.toLowerCase())
@@ -565,18 +567,29 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       </>
     ),
     envelope: (
-      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.envelope', { n: ENVELOPE_STYLES.length })}
-        row={<div className="lc-grid is-envs lc-row">{withCurrent(CURATED_ENVS, curEnv).map(envSwatch)}</div>}>
+      <>
         {ENVELOPE_FAMILIES.map(fam => (
-          <div key={fam.id} className="lc-family">
+          <div key={fam.id} className="lc-handgroup">
             <h4 className="lc-family-title">{t(fam.nameKey)}</h4>
-            <div className="lc-grid is-envs">{ENVELOPE_STYLES.filter(s => s.family === fam.id).map(envSwatch)}</div>
+            {ENVELOPE_STYLES.filter(s => s.family === fam.id).map(s => {
+              const on = design.envelope.styleId === s.id
+              return (
+                <button key={s.id} type="button" className={'lc-envrow' + (on ? ' is-selected' : '')} aria-pressed={on} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
+                  <span className="lc-envrow-art"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={142} /></span>
+                  <span className="lc-envrow-name">{t(s.nameKey)}</span>
+                  <small>{on ? t('composer.env.chosen') : ''}</small>
+                </button>
+              )
+            })}
           </div>
         ))}
-        <div className="lc-field">
-          <label className="lc-color-well"><input type="color" value={design.envelope.color} onChange={e => patchEnv({ color: e.target.value })} /><span>{t('composer.env.color')}</span></label>
-        </div>
-      </SeeAll>
+        <label className={'lc-inkown' + (isEnvTinted ? ' is-selected' : '')}>
+          <span className="lc-inkown-well is-env" style={isEnvTinted ? { background: design.envelope.color } : undefined} aria-hidden="true" />
+          <input type="color" className="lc-visually-hidden" value={design.envelope.color} onChange={e => patchEnv({ color: e.target.value })} />
+          <span>{t('composer.env.own')}</span>
+          <small>{t('composer.ink.any')}</small>
+        </label>
+      </>
     ),
     stamp: (
       <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.stamp', { n: STAMPS.length })}
