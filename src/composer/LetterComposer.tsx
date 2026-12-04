@@ -21,6 +21,7 @@ import { clearDraft, loadDraft, saveDraft } from './draft'
 import type { Draft } from './draft'
 import { fileToPhoto, sepiaPhoto } from './photo'
 import { SealingStep } from './sealing/SealingStep'
+import { Receipt } from './receipt/Receipt'
 import { PenTray, usePenPrefs } from './pens'
 import type { ToolId } from './pens'
 import { DeskShelf, STEPS } from './desk/Desk'
@@ -224,6 +225,8 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const done = useRef(false)
   // the last step: true once the sealing ceremony has run and the wax has set
   const [sealed, setSealed] = useState(false)
+  // the ceremony has begun (the one button of the last step was pressed)
+  const [sealing, setSealing] = useState(false)
   const onSealed = useCallback(() => setSealed(true), [])
   // "Clean the paper": every pen stroke gone in one tap, and one tap to bring them back
   const [cleaned, setCleaned] = useState(false)
@@ -268,6 +271,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     setStep(n)
     setMaxReached(m => Math.max(m, n))
     setSealed(false)
+    setSealing(false)
     if (STEPS[n] !== 'write') { setMode('type'); setErasing(false) }
     requestAnimationFrame(() => {
       const el = topRef.current
@@ -561,14 +565,9 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     seal: <SealDesk emblem={design.envelope.sealEmblem} color={design.envelope.sealColor} initial={initialLetter} uid={sealUid} onChange={patchEnv} />,
     post: (
       <>
-        <dl className="lc-summary">
-          <div><dt>{t('composer.review.to')}</dt><dd>{recipient ? `${recipient.name}, ${recipient.place.name}` : '…'}</dd></div>
-          <div><dt>{t('composer.review.from')}</dt><dd>{sender.name}, {sender.place.name}</dd></div>
-          <div><dt>{t('composer.review.letter')}</dt><dd>{wordCount}{design.drawing ? ' · ' + t('composer.review.handwriting') : ''}</dd></div>
-          <div><dt>{t('composer.review.enclosed')}</dt><dd>{atts.length ? atts.map(a => a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')).join(', ') : t('composer.review.nothing')}</dd></div>
-        </dl>
+        <Receipt design={design} sender={sender} recipient={recipient} words={wordCount} struck={sealed}
+          enclosed={atts.length ? atts.map(a => a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')).join(', ') : null} />
         {isEmpty && <p className="lc-hint is-error" role="alert">{t('composer.review.empty')}</p>}
-        <p className="lc-hint">{t('composer.review.note')}</p>
       </>
     ),
   }
@@ -635,7 +634,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   )
   const post = (
     <div className="lc-desk-main is-review">
-      <SealingStep design={design} sender={sender} recipient={recipient} disabled={isEmpty} onSealed={onSealed} />
+      <SealingStep design={design} sender={sender} recipient={recipient} started={sealing} onSealed={onSealed} />
       {under}
     </div>
   )
@@ -682,7 +681,9 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
           : <span className="lc-back" />}
         {next
           ? <button type="button" className="lc-btn is-primary lc-next" onClick={() => go(step + 1)}>{t('composer.flow.next.' + next)}<span aria-hidden="true">{'\u00a0›'}</span></button>
-          : <button type="button" className="lc-btn is-primary lc-next" disabled={!sealed || isEmpty} onClick={finish}>{t('composer.flow.post')}</button>}
+          : !sealing
+            ? <button type="button" className="lc-btn is-primary lc-next" disabled={isEmpty} onClick={() => setSealing(true)}>{t('composer.flow.sealPost')}<span aria-hidden="true">{'\u00a0›'}</span></button>
+            : <button type="button" className="lc-btn is-primary lc-next" disabled={!sealed || isEmpty} onClick={finish}>{t('composer.flow.post')}<span aria-hidden="true">{'\u00a0›'}</span></button>}
       </footer>
     </div>
   )

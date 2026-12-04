@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { LetterDesign, User } from '../../types'
 import { useT } from '../../lib/i18n'
 import { EnvelopeArt } from '../envelopes'
@@ -8,18 +8,17 @@ interface Props {
   design: LetterDesign
   sender: User
   recipient: User | null
-  /** nothing to seal yet (blank letter) */
-  disabled?: boolean
+  /** the writer pressed "Seal and post": the ceremony takes the stage */
+  started: boolean
   onSealed: () => void
 }
 
 /**
- * Last step of the composer: first the closed but unsealed envelope, front and back, with the button
- * that lights the candle; then the sealing ceremony itself.
+ * Last step of the composer: first the closed but unsealed envelope, front and back; once the writer
+ * presses "Seal and post" (the composer's own button), the sealing ceremony itself.
  */
-export function SealingStep({ design, sender, recipient, disabled, onSealed }: Props) {
+export function SealingStep({ design, sender, recipient, started, onSealed }: Props) {
   const t = useT()
-  const [started, setStarted] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!started) return
@@ -35,7 +34,6 @@ export function SealingStep({ design, sender, recipient, disabled, onSealed }: P
           <div className="lc-env is-md"><EnvelopeArt design={design} from={sender} to={recipient} side="front" title={t('composer.envelope.front')} /></div>
           <div className="lc-env is-md"><EnvelopeArt design={design} from={sender} to={recipient} side="back" seal="none" title={t('composer.envelope.back')} /></div>
         </div>
-        <button type="button" className="lc-btn is-primary" disabled={disabled} onClick={() => setStarted(true)}>{t('composer.seal3d.start')}</button>
       </div>
     )
   }
