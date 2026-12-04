@@ -7,6 +7,7 @@ import './stationery.css'
 import { MARGIN_BOTTOM, PAGE_H, PAGE_W, quantizeHeight } from './geometry'
 import { PaperSheet } from './papers'
 import { KeepsakeArt, KeepsakeStage, keepsakeById } from './keepsakes'
+import { safeSrc } from './safeSrc'
 import { AttachmentCard, SheetStage, rotationFor, useTextMetrics } from './sheet'
 
 export interface LetterViewProps {
@@ -51,8 +52,8 @@ export function LetterView({ design }: LetterViewProps) {
         <SheetStage height={height}>
           <PaperSheet paper={m.paper} height={height} lh={m.lh} baseY={m.baseY} folded>
             <div ref={textRef} className="lc-ink-text" style={m.textStyle} lang="">{design.text}{'​'}</div>
-            {design.drawing && (
-              <img className="lc-ink-drawing" src={design.drawing} alt={t('composer.view.drawingAlt')} draggable={false}
+            {safeSrc(design.drawing) && (
+              <img className="lc-ink-drawing" src={safeSrc(design.drawing)} alt={t('composer.view.drawingAlt')} draggable={false}
                 style={{ mixBlendMode: m.darkPaper ? 'normal' : 'multiply' }}
                 onLoad={e => { const i = e.currentTarget; if (i.naturalWidth) setDrawH((i.naturalHeight / i.naturalWidth) * PAGE_W) }} />
             )}

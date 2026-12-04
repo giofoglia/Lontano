@@ -18,7 +18,7 @@ import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
 import { KeepTable } from './table/KeepTable'
 import { DrawingCanvas } from './DrawingCanvas'
 import type { DrawingHandle, DrawingState } from './DrawingCanvas'
-import { clearDraft, loadDraft, saveDraft } from './draft'
+import { loadDraft, saveDraft } from './draft'
 import type { Draft } from './draft'
 import { fileToPhoto, sepiaPhoto } from './photo'
 import { SealingStep } from './sealing/SealingStep'
@@ -137,6 +137,8 @@ function DeskSheet({ design, update, drawing, tool, size, extraH, drawRef, onDra
   const [textH, setTextH] = useState(0)
   const [extent, setExtent] = useState(0)
   const [base] = useState(() => design.drawing)
+  // a fresh sheet has no history yet: Undo and Redo start disabled again after leaving the Write step
+  useEffect(() => { onDrawState({ canUndo: false, canRedo: false, empty: !base }) }, [onDrawState, base])
   useLayoutEffect(() => {
     const el = mirror.current
     if (!el) return
@@ -336,10 +338,11 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
 
   const finish = () => {
     if (done.current) return
+    persist()   // keep the finished letter in the drawer until it is posted
     done.current = true
     store.del(pKey)
-    const d = latest.current.design
-    clearDraft(sender.id, recipient?.id ?? null).finally(() => onDone(d))
+    // the draft stays in the drawer until the letter is actually posted (Write clears it then)
+    onDone(latest.current.design)
   }
 
   const m = useTextMetrics(design)
@@ -362,6 +365,8 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     cleanTimer.current = window.setTimeout(() => setCleaned(false), 8000)
   }
   useEffect(() => { if (!drawState.empty) setCleaned(false) }, [drawState.empty])
+  // the sheet's history goes when it leaves the desk, so 'undo clean' cannot reach it any more
+  useEffect(() => { if (id !== 'write') setCleaned(false) }, [id])
   const undoClean = () => { drawRef.current?.undo(); setCleaned(false); clearTimeout(cleanTimer.current) }
   const cleanButton = cleaned
     ? <button type="button" className="lc-btn is-quiet lc-clean" onClick={undoClean}>{t('composer.clean.undo')}</button>

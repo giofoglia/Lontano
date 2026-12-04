@@ -149,7 +149,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* letter screen: slim green header, then the journey, the sealed stage, or the reading table */
 .letter { display: block; min-height: 100%; }
-.lhd { background: var(--green); color: var(--on-green); position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: .4rem; padding: .6rem 1rem .8rem; }
+.lhd { background: var(--green); color: var(--on-green); position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: .4rem; padding: .6rem max(1rem, env(safe-area-inset-right)) .8rem max(1rem, env(safe-area-inset-left)); }
 .lhd::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--brass-light) 20%, var(--brass) 50%, var(--brass-light) 80%, transparent); }
 .lhd-back { width: 44px; height: 44px; display: grid; place-items: center; color: var(--brass-light); border-radius: 50%; }
 .lhd-back svg { width: 26px; height: 26px; }

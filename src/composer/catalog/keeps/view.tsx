@@ -167,8 +167,13 @@ export function KeepsakeStage({ id, name, note, noteFont }: { id: string; name: 
         }
       })
     }, 30)
+    // the GPU took the context back: show the photograph again instead of a blank canvas
+    const onLost = () => { if (!gone) setLive(false) }
+    cv.addEventListener('webglcontextlost', onLost)
     return () => {
-      gone = true; clearTimeout(timer); cancelAnimationFrame(raf); gl?.dispose()
+      gone = true; clearTimeout(timer); cancelAnimationFrame(raf)
+      cv.removeEventListener('webglcontextlost', onLost)
+      gl?.dispose()
       el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerleave', onLeave); window.removeEventListener('deviceorientation', onTilt)
     }
   }, [id])
@@ -176,7 +181,8 @@ export function KeepsakeStage({ id, name, note, noteFont }: { id: string; name: 
     <figure className="ks-stage">
       <div ref={wrap} className={'ks-stage-obj' + (live ? ' is-live' : '')}>
         <KeepImg id={id} width="100%" eager className="ks-stage-low" />
-        <canvas ref={cvRef} className="ks-stage-cv" role="img" aria-label={name} />
+        {/* a fresh canvas per keepsake: one whose context was released can never be reused */}
+        <canvas key={id} ref={cvRef} className="ks-stage-cv" role="img" aria-label={name} />
       </div>
       <figcaption className="ks-stage-cap">
         <span className="ks-stage-name">{name}</span>

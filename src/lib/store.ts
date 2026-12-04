@@ -43,7 +43,17 @@ export async function signIn(email: string, password: string) {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
   if (error) throw new Error('bad_login')
 }
-export async function signOut() { await supabase.auth.signOut() }
+/** Sign out on this device even when offline, and leave no private drafts behind on it. */
+export async function signOut() {
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
+  if (error) console.error(error)
+  try {
+    const { keys, delMany } = await import('idb-keyval')
+    const mine = (await keys()).filter(k => typeof k === 'string' && k.startsWith('lontano.draft.'))
+    await delMany(mine)
+    for (const k of Object.keys(localStorage)) if (k.startsWith('lontano.draft.') || k.startsWith('lontano.desk.progress.')) localStorage.removeItem(k)
+  } catch { /* storage unavailable */ }
+}
 
 /** The very first member sets up the post office and becomes its postmaster. */
 export async function bootstrap(email: string, password: string, name: string, place: Place) {
@@ -68,10 +78,14 @@ const toLetter = (r: any): StoredLetter => ({
 const arrival = (v: string | null): number => (v ? Date.parse(v) : Infinity)
 
 let refreshing: Promise<void> | null = null
+/** bumped by every local change, so a poll that started before it does not undo it */
+let mutations = 0
 /** Cheap poll: member list, plus letter ids and opened marks; full rows only for letters not seen before. */
 export function refresh(): Promise<void> {
   if (state.status !== 'in') return Promise.resolve()
   refreshing ??= (async () => {
+    const seq = mutations
+    let again = false
     try {
       const [{ data: profiles }, { data: heads }] = await Promise.all([
         supabase.from('profiles').select('id, name, place, is_admin'),
@@ -88,12 +102,15 @@ export function refresh(): Promise<void> {
       const head = new Map((heads as any[]).map(h => [h.id, { openedAt: h.opened_at ? Date.parse(h.opened_at) : undefined, arrivesAt: arrival(h.arrives_at) }]))
       const letters = [...fresh, ...state.letters.filter(l => head.has(l.id))].map(l => {
         const h = head.get(l.id)!
-        return l.openedAt === h.openedAt && l.arrivesAt === h.arrivesAt ? l : { ...l, ...h }
+        const openedAt = l.openedAt ?? h.openedAt   // once opened, a letter stays opened
+        return l.openedAt === openedAt && l.arrivesAt === h.arrivesAt ? l : { ...l, openedAt, arrivesAt: h.arrivesAt }
       })
+      if (seq !== mutations) { again = true; return }
       const me = profiles.find(p => p.id === state.meId)
       commit({ users: profiles.map(toUser), letters, isAdmin: !!me?.is_admin })
       scheduleArrival()
     } finally { refreshing = null }
+    if (again) await refresh()
   })()
   return refreshing
 }
@@ -127,10 +144,14 @@ function scheduleArrival() {
 
 async function enter(userId: string) {
   if (state.meId === userId && state.status === 'in') return
-  const { data: me } = await supabase.from('profiles').select('id').eq('id', userId).maybeSingle()
-  if (!me) { await supabase.auth.signOut(); return }   // an account without a mailbox is not a member
+  const { data: me, error } = await supabase.from('profiles').select('id').eq('id', userId).maybeSingle()
+  // offline or a server hiccup: keep the session and try again, never sign the member out for it
+  if (error) { setTimeout(() => enter(userId), 5000); return }
+  if (!me) { await supabase.auth.signOut({ scope: 'local' }); return }   // an account without a mailbox is not a member
   commit({ status: 'in', meId: userId, letters: [], users: [], invites: [] })
-  await refresh()
+  await refresh().catch(() => {})
+  // the first load failed: the mailbox cannot be shown without the members, so keep trying
+  if (!state.users.length) setTimeout(() => { if (state.meId === userId && !state.users.length) refresh().catch(() => {}) }, 5000)
 }
 
 export function initStore() {
@@ -153,12 +174,18 @@ export function initStore() {
 export async function sendLetter(toId: string, transport: TransportId, journey: Journey, design: LetterDesign): Promise<StoredLetter> {
   const { data: id, error } = await supabase.rpc('send_letter', { p_to: toId, p_transport: transport, p_journey: journey, p_design: design })
   if (error) throw error
-  const { data: rows, error: e2 } = await supabase.rpc('my_letters', { p_ids: [id] })
-  if (e2) throw e2
-  const row = (rows as any[])[0]
-  if (!row) throw new Error('letter not found')
-  setSkew(Date.parse(row.sent_at) - Date.now())
-  const letter: StoredLetter = { ...toLetter(row), design, hasContent: true }
+  mutations++
+  // the letter is posted: from here on never throw, or a retry would post it twice
+  let row: any
+  for (let i = 0; i < 3 && !row; i++) {
+    const { data: rows } = await supabase.rpc('my_letters', { p_ids: [id] })
+    row = (rows as any[] | null)?.[0]
+    if (!row) await new Promise(r => setTimeout(r, 800 * (i + 1)))
+  }
+  if (row) setSkew(Date.parse(row.sent_at) - Date.now())
+  const t = now()
+  const letter: StoredLetter = row ? { ...toLetter(row), design, hasContent: true }
+    : { id: id as string, fromId: state.meId!, toId, transport, journey, design, sentAt: t, arrivesAt: t + journey.totalMs, hasContent: true }
   commit({ letters: [letter, ...state.letters.filter(l => l.id !== letter.id)] })
   scheduleArrival()
   return letter
@@ -168,6 +195,7 @@ export async function markOpened(id: string) {
   const { data, error } = await supabase.rpc('open_letter', { p_id: id })
   if (error) throw error
   const at = data ? Date.parse(data as string) : now()
+  mutations++
   commit({ letters: state.letters.map(l => l.id === id ? { ...l, openedAt: at } : l) })
 }
 
@@ -175,6 +203,7 @@ export async function updateProfile(name: string, place: Place) {
   if (!state.meId) return
   const { error } = await supabase.from('profiles').update({ name, place }).eq('id', state.meId)
   if (error) throw error
+  mutations++
   commit({ users: state.users.map(u => u.id === state.meId ? { ...u, name, place } : u) })
 }
 

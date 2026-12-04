@@ -7,10 +7,8 @@ type Pair = [string, string]
 const table: Record<string, Record<string, Pair>> = {
   'composer.stampSeries.': {
     couriers: ['Couriers and transport', 'Corrieri e trasporti'], harbours: ['Lighthouses and harbours', 'Fari e porti'],
-    mountains: ['Mountains and passes', 'Monti e valichi'], cities: ['Cities and monuments', 'Città e monumenti'],
-    flora: ['Flora', 'Flora'], fauna: ['Fauna and birds', 'Fauna e uccelli'], heavens: ['The heavens', 'Il cielo'],
-    allegories: ['Allegories and profiles', 'Allegorie e profili'], numerals: ['Numerals', 'Cifre'],
-    labels: ['Postage due, express and labels', 'Segnatasse, espressi ed etichette'], commemoratives: ['Commemoratives', 'Commemorativi'],
+    // mountains, cities, flora, fauna, allegories and labels are named in stampImages.ts
+    heavens: ['The heavens', 'Il cielo'], numerals: ['Numerals', 'Cifre'], commemoratives: ['Commemoratives', 'Commemorativi'],
     shapes: ['Triangles and diamonds', 'Triangoli e rombi'], early: ['Early issues, imperforate', 'Prime emissioni, non dentellate'],
   },
   'composer.stamp.': {

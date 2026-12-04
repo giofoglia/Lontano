@@ -485,9 +485,21 @@ function airStops(from: Place, to: Place): Place[] {
 
 // ── Public API ──────────────────────────────────────────────────────────────
 
-/** Cheap synchronous check: every transport can make any journey between two different places. */
-export function isTransportAvailable(from: Place, to: Place, _transport: TransportId): boolean {
-  return haversineKm(ll(from), ll(to)) >= 0.05
+/** Sender and reader in the same town: no journey to speak of, the town postman walks it round. */
+const LOCAL_KM = 3
+const isLocal = (from: Place, to: Place) => haversineKm(ll(from), ll(to)) < 0.05
+/** The postman's round: a small loop out from the town and back, about LOCAL_KM long. */
+function localRound(p: Place): LonLat[] {
+  const r = LOCAL_KM / (2 * Math.PI), dLat = r / 111.32, dLon = r / (111.32 * Math.cos((p.lat * Math.PI) / 180))
+  return Array.from({ length: 25 }, (_, i) => {
+    const a = Math.PI + (i / 24) * 2 * Math.PI   // start and end at the place itself
+    return [p.lon + dLon + dLon * Math.cos(a), p.lat + dLat * Math.sin(a)] as LonLat
+  })
+}
+
+/** Cheap synchronous check: every transport can make any journey between two different places; within one town, only the postman on foot. */
+export function isTransportAvailable(from: Place, to: Place, transport: TransportId): boolean {
+  return !isLocal(from, to) || transport === 'foot'
 }
 
 function overseas(from: Place, to: Place, gc: number): boolean {
@@ -496,6 +508,7 @@ function overseas(from: Place, to: Place, gc: number): boolean {
 
 /** Cheap synchronous estimate for showing ETAs before planning. Sharper once the sea network has loaded. */
 export function estimateJourney(from: Place, to: Place, transport: TransportId): { km: number; ms: number } {
+  if (isLocal(from, to)) return { km: LOCAL_KM, ms: (LOCAL_KM / SPEED_KM_PER_DAY.foot) * DAY }
   const gc = haversineKm(ll(from), ll(to))
   const speed = SPEED_KM_PER_DAY[transport]
   if (transport === 'pigeon') return { km: gc, ms: (gc / speed) * DAY }
@@ -526,6 +539,7 @@ export function preloadRouting(): void {
  */
 export async function planJourney(from: Place, to: Place, transport: TransportId): Promise<Journey> {
   if (!isTransportAvailable(from, to, transport)) throw new Error('journey.error.unavailable')
+  if (isLocal(from, to)) return finish([mkLeg('foot', from, to, localRound(from), 'drawn', LOCAL_KM)])
   const a = ll(from), b = ll(to)
   const gc = haversineKm(a, b)
 

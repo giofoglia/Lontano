@@ -8,6 +8,7 @@ import { go } from '../lib/router'
 import { fmtDate, fmtDateShort, fmtDay, fmtDuration, fmtKm } from '../lib/format'
 import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, haversineKm, courierState, nominalArrival, TRANSPORTS } from '../journey'
 import { LetterComposer, LetterView, Envelope } from '../composer'
+import { clearDraft } from '../composer/draft'
 import { IconMail, IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
 
 const useUsers = () => {
@@ -45,7 +46,7 @@ export function AuthScreen() {
       if (mode === 'login') await signIn(email, password)
       else if (mode === 'setup') await bootstrap(email, password, name.trim(), place!)
       else if (mode === 'join') { await acceptInvite(token!, password, name.trim() || undefined, place ?? undefined); dropInviteParam() }
-      go('')
+      // stay on the address that was asked for (a letter's link survives signing in)
     } catch (x) {
       const code = (x as Error).message
       setErr(t(code === 'bad_login' ? 'app.auth.badLogin' : code === 'already_claimed' ? 'app.auth.alreadyClaimed' : code === 'invalid_invite' ? 'app.auth.badInvite' : 'app.auth.failed'))
@@ -225,6 +226,8 @@ export function LetterScreen({ id }: { id: string }) {
   const t = useT(); const { letters, me, byId } = useUsers(); const n = useNow(5000)
   const l = letters.find(x => x.id === id)
   const [showJourney, setShowJourney] = useState(false)
+  // opening failed (offline): show why and put the envelope back, sealed, to try again
+  const [openFail, setOpenFail] = useState(0)
   const wantContent = !!l && !!me && !l.hasContent && (l.fromId === me.id || l.arrivesAt <= n)
   useEffect(() => { if (wantContent) ensureContent(id) }, [wantContent, id, n])
   if (!me) return null
@@ -263,7 +266,8 @@ export function LetterScreen({ id }: { id: string }) {
       {arrived && !mine && !l.openedAt && l.hasContent && (
         <div className="stage">
           <p className="stage-lead">{t('app.letter.arrivedLead', { name: from.name })}</p>
-          <Envelope design={l.design} from={from} to={to} side="back" sealed size="lg" onOpen={() => { markOpened(l.id).catch(console.error) }}
+          {openFail > 0 && <p className="notice slim" role="alert">{t('app.letter.openFailed')}</p>}
+          <Envelope key={openFail} design={l.design} from={from} to={to} side="back" sealed size="lg" onOpen={() => { markOpened(l.id).catch(e => { console.error(e); setOpenFail(f => f + 1) }) }}
             postmark={{ place: from.place.name, date: l.sentAt }} />
         </div>)}
       {reading && (showJourney
@@ -388,6 +392,7 @@ export function Write({ toId }: { toId?: string }) {
     try {
       const journey = await planJourney(me.place, to.place, transport)
       const letter = await sendLetter(to.id, transport, journey, design)
+      clearDraft(me.id, to.id).catch(() => {})   // only now is the draft safe to throw away
       setSent(letter); setStep('sent'); window.scrollTo(0, 0)
     } catch (e) { console.error(e); setErr(true) } finally { setBusy(false) }
   }
@@ -488,6 +493,7 @@ export function Office() {
   const t = useT(); const lang = useLang(); const { me, isAdmin } = useUsers()
   const [name, setName] = useState(me?.name ?? ''); const [place, setPlace] = useState<Place | null>(me?.place ?? null)
   const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false); const [saveErr, setSaveErr] = useState(false)
   if (!me) return null
   const details = (
     <section className="sheet">
@@ -499,11 +505,17 @@ export function Office() {
         <svg className="idcard-pm" viewBox="0 0 92 92" aria-hidden="true"><circle cx="46" cy="46" r="40" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="46" cy="46" r="30" fill="none" stroke="currentColor" strokeWidth="1" />
           <text x="46" y="50" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="9" fill="currentColor" letterSpacing="1">{me.place.name.toUpperCase().slice(0, 12)}</text></svg>
       </div>
-      <form onSubmit={async e => { e.preventDefault(); if (name.trim() && place) { await updateProfile(name.trim(), place); setSaved(true); setTimeout(() => setSaved(false), 2000) } }}>
+      <form onSubmit={async e => {
+        e.preventDefault(); if (!name.trim() || !place || saving) return
+        setSaving(true); setSaveErr(false)
+        try { await updateProfile(name.trim(), place); setSaved(true); setTimeout(() => setSaved(false), 2000) }
+        catch (x) { console.error(x); setSaveErr(true) } finally { setSaving(false) }
+      }}>
         <label className="field"><span>{t('app.onb.name')}</span><input value={name} onChange={e => setName(e.target.value)} maxLength={60} /></label>
         <div className="field"><span>{t('app.onb.city')}</span><PlacePicker value={place} onChange={setPlace} placeholder={t('app.onb.cityPh')} /></div>
         <p className="sheet-lead">{t('app.office.moveNote')}</p>
-        <button className="btn" disabled={!name.trim() || !place}>{t(saved ? 'app.office.saved' : 'app.office.save')}</button>
+        {saveErr && <p className="error" role="alert">{t('app.auth.failed')}</p>}
+        <button className="btn" disabled={!name.trim() || !place || saving}>{t(saved ? 'app.office.saved' : 'app.office.save')}</button>
       </form>
     </section>)
   const language = (
@@ -522,7 +534,7 @@ export function Office() {
   const account = (
     <section className="sheet foot">
       <p className="sheet-lead">{t('app.office.install')}</p>
-      <button className="btn" onClick={() => { signOut(); go('') }}>{t('app.office.signOut')}</button>
+      <button className="btn" onClick={() => { signOut().finally(() => go('')) }}>{t('app.office.signOut')}</button>
     </section>)
   return (
     <main className="box">

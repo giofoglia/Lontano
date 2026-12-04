@@ -341,14 +341,14 @@ textarea.lc-ink-input::placeholder { color: currentColor; opacity: .38; }
   .lc-head-title p { display: none; }
   .lc-desk { padding-top: .5rem; gap: .7rem; }
   /* the sheet is shown whole, small enough to leave room for the choices */
-  .lc-composer:not([data-step='write']) .lc-desk-sheet { max-width: min(100%, calc(34vh * 600 / 840)); }
+  .lc-composer:not([data-step='write']) .lc-desk-sheet { max-width: min(100%, calc(34vh * 600 / 840)); max-width: min(100%, calc(34svh * 600 / 840)); }
   .lc-composer:not([data-step='write']) .lc-desk-atts { margin-top: .6rem; }
   .lc-composer:not([data-step='write']) .lc-desk-atts li { width: min(84px, 24%); }
   .lc-envstage .lc-envfig { max-width: min(100%, 340px); }
   .lc-envstage.is-envelope .lc-envfig { max-width: none; }
   .lc-envstage.is-seal .lc-envfig, .lc-envstage.is-stamp .lc-envfig { max-width: min(100%, 300px); }
   .lc-desk-under { margin-top: .2rem; }
-  .lc-panel { position: sticky; bottom: var(--lc-foot, 96px); z-index: 15; max-height: 50vh; overflow-y: auto; overscroll-behavior: contain;
+  .lc-panel { position: sticky; bottom: var(--lc-foot, 96px); z-index: 15; max-height: 50vh; max-height: 50svh; overflow-y: auto; overscroll-behavior: contain;
     border-radius: 12px 12px 4px 4px; box-shadow: 0 0 0 1px rgba(80,50,20,.45), 0 -10px 24px rgba(0,0,0,.45); scrollbar-width: thin; scrollbar-color: #a48a56 transparent; }
   /* writing needs the whole sheet: the question sits above it instead */
   .lc-composer[data-step='write'] .lc-panel { order: -1; position: static; max-height: none; border-radius: 4px; }

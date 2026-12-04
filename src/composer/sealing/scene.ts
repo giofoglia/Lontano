@@ -149,7 +149,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
   }
   const finish = waxFinish(envd.sealColor)
 
-  const renderer = new THREE.WebGLRenderer({ canvas: input.canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({ canvas: input.canvas, antialias: !input.lite || input.dpr < 2, alpha: false, stencil: false, powerPreference: 'high-performance' })
   renderer.setPixelRatio(input.dpr)
   renderer.setSize(input.width, input.height, false)
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -157,6 +157,9 @@ export function createSealingScene(input: SceneInput): SealingScene {
   renderer.toneMappingExposure = 1.18
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  // on a phone the six-sided candle shadow is redrawn only when something in the scene has moved
+  if (input.lite) renderer.shadowMap.autoUpdate = false
+  let shadowAt = NaN, shadowWall = -1
   const BG = 0x070403
   renderer.setClearColor(BG, 1)
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy())
@@ -860,7 +863,9 @@ export function createSealingScene(input: SceneInput): SealingScene {
     const gust = Math.max(0, thump) * 0.9 + 0.25 * smooth(seg(s, TL.heatA - 0.5, TL.heatA)) * (1 - smooth(seg(s, TL.heatB, TL.heatB + 0.6)))
     const flick = flick0
     key.intensity = 16 * flick * (1 + gust * 0.12)
-    key.position.set(FLAME.x + 0.02 * (vnoise(wall * 3.3 + 5) - 0.5) * 2, FLAME_Y + 0.016 * (vnoise(wall * 4.1 + 9) - 0.5) * 2, FLAME.z + 0.02 * (vnoise(wall * 2.9 + 2) - 0.5) * 2)
+    // the light sways with the flame; on a phone it holds still so its shadows need not be redrawn every frame
+    if (input.lite) key.position.set(FLAME.x, FLAME_Y, FLAME.z)
+    else key.position.set(FLAME.x + 0.02 * (vnoise(wall * 3.3 + 5) - 0.5) * 2, FLAME_Y + 0.016 * (vnoise(wall * 4.1 + 9) - 0.5) * 2, FLAME.z + 0.02 * (vnoise(wall * 2.9 + 2) - 0.5) * 2)
     flameMat.uniforms.uTime.value = wall
     flameMat.uniforms.uGust.value = gust
     smokeMat.uniforms.uTime.value = wall
@@ -992,6 +997,7 @@ export function createSealingScene(input: SceneInput): SealingScene {
       renderer.setPixelRatio(dpr)
       renderer.setSize(width, height, false)
       solveShots()
+      shadowAt = NaN
       if (last) api.render(last)
     },
     setPixelRatio(dpr) {
@@ -1001,6 +1007,8 @@ export function createSealingScene(input: SceneInput): SealingScene {
     render(frame) {
       last = frame
       update(frame)
+      // while a gesture is awaited the show stands still but the hand still sways a little: a few shadow updates a second cover that
+      if (input.lite && (frame.s !== shadowAt || frame.wall - shadowWall > 0.12)) { renderer.shadowMap.needsUpdate = true; shadowAt = frame.s; shadowWall = frame.wall }
       renderer.render(scene, camera)
     },
     stats() {

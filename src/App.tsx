@@ -11,7 +11,8 @@ const Lab = lazy(() => import('./lab/Lab'))
 
 export default function App() {
   const t = useT(); const s = useStore(); const route = useRoute(); const n = useNow(30000)
-  if (route[0] === 'lab') return <Suspense fallback={<div className="loading"><Stamp size={72} /></div>}><Lab /></Suspense>
+  // the tester's bench: for the postmaster, or anyone in development
+  if (route[0] === 'lab' && (import.meta.env.DEV || (s.status === 'in' && s.isAdmin))) return <Suspense fallback={<div className="loading"><Stamp size={72} /></div>}><Lab /></Suspense>
   if (s.status === 'out') return <AuthScreen />
   const me = s.users.find(u => u.id === s.meId)
   if (s.status === 'loading' || !me) return <div className="loading" aria-live="polite"><Stamp size={72} /></div>

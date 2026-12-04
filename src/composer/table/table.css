@@ -1,5 +1,5 @@
 /* ---------- the enclose step: keepsakes dropped on the table ---------- */
-.kt { position: relative; container-type: size; width: 100%; max-width: 680px; margin: 0 auto; height: max(420px, calc(100vh - 340px)); }
+.kt { position: relative; container-type: size; width: 100%; max-width: 680px; margin: 0 auto; height: max(420px, calc(100vh - 340px)); height: max(420px, calc(100svh - 340px)); }
 .kt-letter { position: absolute; left: 50%; top: 50%; width: 46cqw; aspect-ratio: 2.1; translate: -50% -50%; rotate: -4deg; border-radius: 1px;
   box-shadow: 0 1px 1px rgba(0,0,0,.35), 3px 8px 16px rgba(0,0,0,.45); }
 /* a letter folded in three: the top panel, its fold, and the edge of the panel tucked beneath */
@@ -26,6 +26,6 @@
 @media (prefers-reduced-motion: reduce) { .kt-item { animation: none; } }
 .rm-root[data-lit='false'] .kt { filter: brightness(.5) saturate(.6); transition: filter .6s; }
 @media (max-width: 760px) {
-  .kt { height: 54vh; min-height: 340px; }
+  .kt { height: 54vh; height: 54svh; min-height: 340px; }
   .kt-item { width: min(42cqw, 33cqh); }
 }

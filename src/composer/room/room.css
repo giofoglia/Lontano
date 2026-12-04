@@ -73,7 +73,10 @@
   .rm-root .lc-panel { max-height: calc(100vh - var(--lc-foot, 80px) - 40px); }
 }
 @media (max-width: 899px) {
-  .rm-root .lc-panel { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); background: rgba(16,10,6,.74); }
+  /* no live blur over a canvas that redraws every frame: on a phone it costs more GPU than the whole room; a darker glass instead */
+  .rm-root .lc-panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(16,10,6,.84); }
+  .rm-root .lc-foot, .rm-root .lc-tray { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(18,11,7,.86); }
+  .rm-root .pt-ledge { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(rgba(255,214,150,.07), rgba(255,214,150,0) 40%), rgba(18,11,7,.84); }
 }
 @media (prefers-reduced-motion: reduce) {
   .rm-root > :not(.rm-host), .rm-host .rm-canvas { transition: none; }

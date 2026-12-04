@@ -36,7 +36,8 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
 
   const journey = letter.journey
   const { w, h } = size
-  const fromPlace = from.place, toPlace = to.place
+  // plain numbers as memo keys: the poll rebuilds the user objects every minute, the places rarely change
+  const fLon = from.place.lon, fLat = from.place.lat, tLon = to.place.lon, tLat = to.place.lat
 
   const base = useMemo(() => {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
@@ -47,7 +48,7 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
       if (y < minY) minY = y
       if (y > maxY) maxY = y
     }
-    if (!isFinite(minX)) { minX = fromPlace.lon; maxX = toPlace.lon; minY = my(fromPlace.lat); maxY = my(toPlace.lat) }
+    if (!isFinite(minX)) { minX = fLon; maxX = tLon; minY = my(fLat); maxY = my(tLat) }
     const padX = 26, padY = 20
     const spanX = Math.max(maxX - minX, 1.5), spanY = Math.max(maxY - minY, 1)
     const k = Math.min((w - 2 * padX) / spanX, (h - 2 * padY) / spanY)
@@ -90,8 +91,8 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
     const first = journey.legs[0]?.coords[0] as LonLat | undefined
     const lastLeg = journey.legs[journey.legs.length - 1]
     const last = lastLeg?.coords[lastLeg.coords.length - 1] as LonLat | undefined
-    return { land, legs, stops, proj, path, a: proj(first ?? [fromPlace.lon, fromPlace.lat]), b: proj(last ?? [toPlace.lon, toPlace.lat]) }
-  }, [journey, w, h, fromPlace, toPlace])
+    return { land, legs, stops, proj, path, a: proj(first ?? [fLon, fLat]), b: proj(last ?? [tLon, tLat]) }
+  }, [journey, w, h, fLon, fLat, tLon, tLat])
 
   const st = courierState(letter, nowMs)
   const { arrived, hidden, km } = st

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MlMap } from 'maplibre-gl'
 import type { Journey, TransportId } from '../../types'
 import { pointAtKm } from '../position'
-import { SUN_DIR, addLights, disposeTree, type Courier, type SceneLights } from './kit'
+import { SUN_DIR, addLights, disposeTree, paint, type Courier, type SceneLights } from './kit'
 import { buildCourier } from './models'
 import { angDiff, chordBearing, figureMetres, mercX, mercY } from './pathing'
 
@@ -87,7 +87,9 @@ export class CourierLayer implements CustomLayerInterface {
   }
 
   private lost = () => {
-    // the old GL objects died with the context: a fresh renderer uploads everything again
+    // the old GL objects died with the context: a fresh renderer uploads everything again.
+    // Drop the old one properly, or its listeners would re-initialise themselves on the map's restored context.
+    try { this.renderer?.dispose() } catch { /* context already gone */ }
     this.renderer = null
     this.vw = this.vh = 0
   }
@@ -103,6 +105,8 @@ export class CourierLayer implements CustomLayerInterface {
     this.models.clear()
     this.shadowMat.dispose()
     this.xrayMat.dispose()
+    // the shared paint material keeps a dispose listener per renderer: dispose it so old renderers can be freed (it recompiles on next use)
+    paint().dispose()
     this.blob.geometry.dispose(); this.blob.material.map?.dispose(); this.blob.material.dispose()
     // the GL context belongs to the map: release three's own objects only
     try { this.renderer?.dispose() } catch { /* context already gone */ }

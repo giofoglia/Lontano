@@ -45,7 +45,7 @@ export function TransportPicker({ from, to, value, onChange }: TransportPickerPr
         <div className="tariff-list" role="radiogroup" aria-label={t('journey.picker.title')}>
           {TRANSPORT_ORDER.map(id => {
             const info = TRANSPORTS[id]
-            const available = !same && isTransportAvailable(from, to, id)
+            const available = isTransportAvailable(from, to, id)
             const est = available ? estimateJourney(from, to, id) : null
             return (
               <button key={id} type="button" role="radio" aria-checked={value === id} disabled={!available}

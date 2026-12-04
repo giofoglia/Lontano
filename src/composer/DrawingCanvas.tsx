@@ -162,12 +162,13 @@ export function DrawingCanvas({ ref, height, active, tool, color, nib, size, bas
     for (let i = from; i < target; i++) renderOp(bctx, ops.current[i])
     b.n = target
   }
-  const flush = () => {
+  /** export the drawing; on unmount the canvas is passed in, since React has detached the ref by then */
+  const flush = (el?: HTMLCanvasElement | null) => {
     clearTimeout(timer.current)
     if (!dirty.current) return
-    dirty.current = false
-    const c = canvasRef.current
+    const c = el ?? canvasRef.current
     if (!c) return
+    dirty.current = false
     let png: string | undefined
     if (!isEmpty()) { try { png = c.toDataURL('image/png') } catch { png = undefined } }
     cb.current.onChange(png, extent())
@@ -194,6 +195,12 @@ export function DrawingCanvas({ ref, height, active, tool, color, nib, size, bas
     const s = drawingScale(height)
     c.width = Math.round(PAGE_W * s); c.height = Math.round(height * s)
     redraw()
+    // a stroke in progress was painted bit by bit: paint it again, whole, on the new backing store
+    const cur = current.current, ctx = ctxOf()
+    if (cur && ctx) {
+      if (cur.erase) eraseOp(ctx, cur.erase, 0, false)
+      else if (cur.ink) { const r = new StrokeRenderer(cur.ink.d); r.consume(ctx); cur.ink = r }
+    }
     if (sized.current && sized.current !== height && !isEmpty()) changed(400)
     sized.current = height
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,14 +217,18 @@ export function DrawingCanvas({ ref, height, active, tool, color, nib, size, bas
       bake.current = null
       if (!current.current) redraw()
       cb.current.onState({ canUndo: ops.current.length > 0, canRedo: redoStack.current.length > 0, empty: isEmpty() })
-      const want = (img.naturalHeight / img.naturalWidth) * PAGE_W - 3
-      if (want > heightRef.current) cb.current.onChange(base, want)
+      // always report how far the old drawing reaches, so the sheet never crops it
+      cb.current.onChange(base, (img.naturalHeight / img.naturalWidth) * PAGE_W - 3)
     }
     img.src = base
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => () => flush(), [])
+  useEffect(() => {
+    const c = canvasRef.current
+    return () => flush(c)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const point = (e: { clientX: number; clientY: number }) => {
     const r = canvasRef.current!.getBoundingClientRect()

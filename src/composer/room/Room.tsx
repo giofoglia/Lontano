@@ -68,6 +68,7 @@ export function Room({ rootRef, lit, onLit, paperColor, envelopeColor, waxColor,
   useEffect(() => { sceneRef.current?.setLit(lit) }, [lit])
   useEffect(() => { sceneRef.current?.setPaperColor(paperColor) }, [paperColor])
   useEffect(() => { sceneRef.current?.setEnvelopeColor(envelopeColor) }, [envelopeColor])
+  useEffect(() => { sceneRef.current?.setWaxColor(waxColor) }, [waxColor])
   useEffect(() => { if (!paused) wakeRef.current() }, [paused])
 
   useEffect(() => {
@@ -156,7 +157,7 @@ export function Room({ rootRef, lit, onLit, paperColor, envelopeColor, waxColor,
     const resize = () => {
       const r = view.getBoundingClientRect()
       const w = Math.round(r.width), h = Math.round(r.height)
-      if (scene && w > 1 && h > 1 && (w !== lastW || h !== lastH)) { lastW = w; lastH = h; scene.resize(w, h, dpr); wake() }
+      if (scene && w > 1 && h > 1 && (w !== lastW || h !== lastH)) { lastW = w; lastH = h; scene.resize(w, h, dpr); scene.frame(0); wake() }   // draw at once: a resized canvas is blank until then
     }
     const ro = new ResizeObserver(resize)
     ro.observe(view)
@@ -181,7 +182,15 @@ export function Room({ rootRef, lit, onLit, paperColor, envelopeColor, waxColor,
       canvas = null
     }
     const fail = () => { teardown(); if (!cancelled) live.current.onFail() }
-    const onLost = (e: Event) => { e.preventDefault(); fail() }
+    // a lost context (memory pressure, the app in the background) gets one fresh start before the CSS desk takes over
+    let retried = false
+    const onLost = (e: Event) => {
+      e.preventDefault()
+      if (retried) { fail(); return }
+      retried = true
+      teardown()
+      window.setTimeout(() => { if (!cancelled) boot() }, 500)
+    }
     // never leave the writer in the dark: if the scene is slow to start, show the composer anyway
     const late = window.setTimeout(() => { seated() }, 6000)
 

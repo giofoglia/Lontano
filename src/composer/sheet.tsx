@@ -6,6 +6,7 @@ import { PAGE_W, hash, lineHeightFor, luminance } from './geometry'
 import './stationery.css'
 import { paperLeft, paperRight, paperTop, resolvePaper } from './papers'
 import type { PaperDef } from './papers'
+import { safeSrc } from './safeSrc'
 import { KeepsakeArt } from './keepsakes'
 
 /** Lays out children at logical width PAGE_W and scales them to the available width. */
@@ -89,7 +90,7 @@ export function AttachmentCard({ att, family, ink }: { att: Attachment; family: 
     return (
       <span className={'lc-att is-photo ' + style} style={{ transform: `rotate(${rot}deg)` }}>
         <span className="lc-photo">
-          <span className="lc-photo-img"><img src={att.src} alt={att.caption || ''} draggable={false} /></span>
+          <span className="lc-photo-img"><img src={safeSrc(att.src)} alt={att.caption || ''} draggable={false} /></span>
           {cap}
         </span>
       </span>

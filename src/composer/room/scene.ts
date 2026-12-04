@@ -45,6 +45,7 @@ export interface RoomScene {
   setPaperColor(c: string): void
   setPaperShown(v: boolean): void
   setEnvelopeColor(c: string): void
+  setWaxColor(c: string): void
   /** start the opening: hold on the desk for `hold` s, then move in over `move` s; 0, 0 sits down at once */
   intro(hold: number, move: number): void
   skip(): void
@@ -66,7 +67,7 @@ const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 export function createRoomScene(input: RoomInput): RoomScene {
   const lite = input.lite
   const seg = lite ? 14 : 24
-  const renderer = new THREE.WebGLRenderer({ canvas: input.canvas, antialias: !lite || input.dpr < 2, alpha: false, stencil: false, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({ canvas: input.canvas, antialias: !lite || input.dpr < 2, alpha: false, stencil: false, powerPreference: 'default' })
   renderer.setPixelRatio(input.dpr)
   renderer.setSize(input.width, input.height, false)
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -418,6 +419,7 @@ export function createRoomScene(input: RoomInput): RoomScene {
       paperTex.needsUpdate = true
     },
     setPaperShown(v) { paper.visible = v },
+    setWaxColor(c) { waxMat.color.set(c) },
     setEnvelopeColor(c) { envMat.color.set(c) },
     intro(h, m) {
       hold = h; move = m; phaseT = 0
@@ -499,6 +501,8 @@ export function createRoomScene(input: RoomInput): RoomScene {
       light.shadow.map?.dispose()
       renderer.renderLists.dispose()
       renderer.dispose()
+      // hand the context back now rather than at the next garbage collection (browsers cap how many may live)
+      try { renderer.forceContextLoss() } catch { /* already lost */ }
     },
   }
   return api
