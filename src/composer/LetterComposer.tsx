@@ -8,6 +8,7 @@ import { MARGIN_BOTTOM, PAGE_H, PAGE_STEP, hash, quantizeHeight, uid } from './g
 import { CUSTOM_PAPER_DEFAULT, PAPERS, PAPER_FAMILIES, PaperSheet, PaperThumb, paperBaseId, paperIdFor, resolvePaper } from './papers'
 import { INKS } from './inks'
 import { FONTS } from './fonts'
+import { HandSample } from './HandSample'
 import { STAMPS, Stamp, stampById, stampsBySeries } from './stamps'
 import { SEAL_EMBLEMS, WAX_COLORS, WaxSeal, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealEmblem } from './seals'
 import { KEEPSAKES, KeepsakeArt, keepsakeById, keepsakesByGroup } from './keepsakes'
@@ -36,7 +37,7 @@ const pickIds = <T extends { id: string }>(all: T[], ids: string[]) => ids.map(i
 const withCurrent = <T extends { id: string }>(row: T[], current: T | undefined) =>
   !current || row.some(x => x.id === current.id) ? row : [current, ...row.slice(0, -1)]
 const firstOfEach = <G, T>(groups: G[], items: (g: G) => T[], n: number) => groups.map(g => items(g)[0]).filter(Boolean).slice(0, n)
-const CURATED_FONTS = pickIds(FONTS, ['belle', 'pinyon', 'dancing', 'homemade', 'caveat', 'elite'])
+const FONT_KINDS = ['script', 'hand', 'typewriter', 'serif'] as const
 const CURATED_INKS = pickIds(INKS, ['irongall', 'sepia', 'prussian', 'royal', 'oxblood', 'violet', 'forest', 'peacock'])
 const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest', 'navy', 'violet', 'black', 'ivory'])
 const CURATED_ENVS = firstOfEach(ENVELOPE_FAMILIES, f => ENVELOPE_STYLES.filter(e => e.family === f.id), 6)
@@ -400,12 +401,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} width={84} />
     </Swatch>
   )
-  const fontSwatch = (f: typeof FONTS[number]) => (
-    <Swatch key={f.id} selected={design.fontId === f.id} label={`${f.name} (${t(f.kindKey)})`} onClick={() => patch({ fontId: f.id })} className="lc-fontcard">
-      <span className="lc-fontcard-sample" style={{ fontFamily: f.family, fontSize: 21 * f.scale }}>{t('composer.font.sample')}</span>
-      <span className="lc-swatch-name">{f.name}</span>
-    </Swatch>
-  )
   const inkSwatch = (i: typeof INKS[number]) => (
     <Swatch key={i.id} named selected={design.inkColor.toLowerCase() === i.color} label={t(i.nameKey)} onClick={() => patch({ inkColor: i.color })}><InkBottle color={i.color} /></Swatch>
   )
@@ -418,7 +413,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     <Swatch key={k.id} named label={t(k.nameKey)} onClick={() => addKeepsake(k.id)} disabled={full}><KeepsakeArt id={k.id} width={44} /></Swatch>
   )
   const emblemId = parseSealEmblem(design.envelope.sealEmblem).emblem
-  const curFont = FONTS.find(f => f.id === design.fontId)
+  const handText = recipient ? t('composer.hand.sample', { name: recipient.name.split(' ')[0] }) : t('composer.font.sample')
   const curInk = INKS.find(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
   const curEnv = ENVELOPE_STYLES.find(e => e.id === design.envelope.styleId)
   const curStamp = stampById(design.envelope.stampId)
@@ -473,10 +468,19 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     ),
     hand: (
       <>
-        <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.hand', { n: FONTS.length })}
-          row={<div className="lc-grid is-fonts lc-row">{withCurrent(CURATED_FONTS, curFont).map(fontSwatch)}</div>}>
-          <div className="lc-grid is-fonts">{FONTS.map(fontSwatch)}</div>
-        </SeeAll>
+        <div className="lc-handlist">
+          {FONT_KINDS.map(kind => (
+            <div key={kind} className="lc-handgroup">
+              <h4 className="lc-family-title">{t('composer.fontkind.' + kind)}</h4>
+              {FONTS.filter(f => f.kind === kind).map(f => (
+                <button key={f.id} type="button" className={'lc-hand' + (design.fontId === f.id ? ' is-selected' : '')} aria-pressed={design.fontId === f.id} onClick={() => patch({ fontId: f.id })}>
+                  <HandSample family={f.family} text={handText} maxSize={24 * f.scale} height={44} />
+                  <span className="lc-hand-name">{f.name}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
         {fontSize}
       </>
     ),

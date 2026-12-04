@@ -73,3 +73,16 @@
 .lc-strip.is-papers > .lc-swatch:nth-child(3n) .lc-paper-thumb { rotate: -.5deg; }
 .lc-strip.is-papers > .lc-swatch.is-selected .lc-paper-thumb { rotate: 0deg; }
 .lc-strip .lc-swatch-name { font-family: var(--font-body); font-size: .8rem; letter-spacing: 0; line-height: 1.2; text-align: center; }
+
+/* ---------- hand: a clean list, one hand per row, the sample measured to fit ---------- */
+.lc-handgroup + .lc-handgroup { margin-top: .7rem; }
+.lc-handgroup .lc-family-title { margin: 0 0 .1rem; padding-bottom: .2rem; border-bottom: 1px solid var(--line); }
+.lc-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .8rem; width: 100%; min-height: 50px; padding: 0 .6rem 0 .5rem;
+  border: 0; border-bottom: 1px solid #e3d8bd; background: transparent; color: #3b2a1c; text-align: left; cursor: pointer; }
+.lc-hand:hover { background: rgba(31,61,49,.04); }
+.lc-hand.is-selected { background: #fffaf0; box-shadow: inset 3px 0 0 var(--wax); }
+.lc-hand:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.lc-handsample { display: block; min-width: 0; overflow: hidden; }
+.lc-handsample svg { display: block; }
+.lc-hand-name { font-family: var(--font-type); font-size: .66rem; letter-spacing: .02em; color: var(--ink-soft); white-space: nowrap; }
+.lc-hand.is-selected .lc-hand-name { color: var(--ink); }
