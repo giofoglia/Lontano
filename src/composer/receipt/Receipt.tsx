@@ -1,6 +1,6 @@
 // The last step's summary: a slip torn from the post office's counterfoil book (Italy, 1950s).
 // Entries are typed in blue carbon; the office datestamp is struck once the wax has set.
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { LetterDesign, User } from '../../types'
 import { useT } from '../../lib/i18n'
 import { fmtKm } from '../../lib/format'
@@ -29,8 +29,9 @@ const up = (s: string) => s.toLocaleUpperCase()
 function Datestamp({ place, struck }: { place: string; struck: boolean }) {
   const t = useT()
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+  // the time of the strike: the stamp mounts when the wax has set
+  const [now] = useState(() => new Date())
   if (!struck) return <span className="lr-pm is-empty" aria-hidden="true" />
-  const now = new Date()
   const h = now.getHours()
   const date = `${now.getDate()} ${now.getMonth() + 1} ${String(now.getFullYear()).slice(2)}`
   return (
@@ -88,7 +89,7 @@ export function Receipt({ design, sender, recipient, words, enclosed, struck }: 
         </dl>
         <div className="lr-foot">
           <p>{t('composer.review.note')}</p>
-          <Datestamp place={sender.place.name} struck={struck} />
+          <Datestamp key={struck ? 1 : 0} place={sender.place.name} struck={struck} />
         </div>
       </div>
     </div>
