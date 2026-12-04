@@ -11,8 +11,8 @@ import { FONTS } from './fonts'
 import { HandSample } from './HandSample'
 import { STAMPS, Stamp, stampById, stampsBySeries } from './stamps'
 import { SEAL_EMBLEMS, WAX_COLORS, WaxSeal, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealEmblem } from './seals'
-import { KEEPSAKES, KeepsakeArt, keepsakeById, keepsakesByGroup } from './keepsakes'
-import { KeepsakePicker, SealPicker, StampPicker } from './catalog/pickers'
+import { KeepsakeArt, keepsakeById, keepsakesByGroup } from './keepsakes'
+import { SealPicker, StampPicker } from './catalog/pickers'
 import { ENVELOPE_STYLES, ENVELOPE_FAMILIES, EnvelopeArt } from './envelopes'
 import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
 import { DrawingCanvas } from './DrawingCanvas'
@@ -42,11 +42,7 @@ const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest
 const CURATED_ENVS = firstOfEach(ENVELOPE_FAMILIES, f => ENVELOPE_STYLES.filter(e => e.family === f.id), 6)
 const CURATED_STAMPS = firstOfEach(stampsBySeries(), g => g.stamps, 8)
 const CURATED_EMBLEMS = firstOfEach(sealEmblemsByGroup(), g => g.emblems, 6)
-const CURATED_KEEPS = (() => {
-  const groups = keepsakesByGroup()
-  const row = firstOfEach(groups, g => g.keepsakes, 6)
-  return row.length < 6 && groups[0]?.keepsakes[1] ? [...row, groups[0].keepsakes[1]] : row
-})()
+const KEEP_GROUPS = keepsakesByGroup()
 
 export function defaultDesign(sender: User): LetterDesign {
   return {
@@ -235,6 +231,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const [saved, setSaved] = useState(!!draft)
   const [busy, setBusy] = useState(false)
   const [photoError, setPhotoError] = useState(false)
+  const [attSel, setAttSel] = useState<string | null>(null)
   const [lit, setLitState] = useState(() => store.get<boolean>(LIT_KEY) ?? true)
   const setLit = (v: boolean) => { setLitState(v); store.set(LIT_KEY, v) }
   const tex = useDeskTextures()
@@ -317,7 +314,14 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const addKeepsake = (id: string) => {
     const k = keepsakeById(id)
     if (!k || full) return
-    update(d => d.attachments.length >= MAX_ATTACHMENTS ? d : { ...d, attachments: [...d.attachments, { id: uid(), kind: k.kind, src: id }] })
+    const nid = uid()
+    update(d => d.attachments.length >= MAX_ATTACHMENTS ? d : { ...d, attachments: [...d.attachments, { id: nid, kind: k.kind, src: id }] })
+    setAttSel(nid)
+  }
+  const toggleKeepsake = (id: string) => {
+    const inside = atts.filter(a => a.kind !== 'photo' && a.src === id)
+    if (inside.length) removeAtt(inside[inside.length - 1].id)
+    else addKeepsake(id)
   }
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -329,6 +333,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       const id = uid()
       setOriginals(o => ({ ...o, [id]: src }))
       update(d => d.attachments.length >= MAX_ATTACHMENTS ? d : { ...d, attachments: [...d.attachments, { id, kind: 'photo', src }] })
+      setAttSel(id)
     } catch { setPhotoError(true) } finally { setBusy(false) }
   }
   const patchAtt = (id: string, p: Partial<Attachment>) => update(d => ({ ...d, attachments: d.attachments.map(a => a.id === id ? { ...a, ...p } : a) }))
@@ -337,6 +342,8 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     setOriginals(o => { const n = { ...o }; delete n[id]; return n })
     setSepia(o => { const n = { ...o }; delete n[id]; return n })
   }
+  const attName = (a: Attachment) => a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')
+  const selAtt = atts.find(a => a.id === attSel)
   const toggleSepia = async (a: Attachment) => {
     const on = !sepia[a.id]
     const orig = originals[a.id] ?? a.src
@@ -391,9 +398,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     <Swatch key={s.id} named selected={design.envelope.styleId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
       <span className="lc-envthumb"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={142} /></span>
     </Swatch>
-  )
-  const keepSwatch = (k: typeof KEEPSAKES[number]) => (
-    <Swatch key={k.id} named label={t(k.nameKey)} onClick={() => addKeepsake(k.id)} disabled={full}><KeepsakeArt id={k.id} width={44} /></Swatch>
   )
   const emblemId = parseSealEmblem(design.envelope.sealEmblem).emblem
   const handText = recipient ? t('composer.hand.sample', { name: recipient.name.split(' ')[0] }) : t('composer.font.sample')
@@ -510,39 +514,54 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     enclose: (
       <>
         <input ref={fileRef} type="file" accept="image/*" className="lc-visually-hidden" onChange={onFile} tabIndex={-1} aria-hidden="true" />
+        <div className="lc-encl">
+          <p className="lc-encl-head"><span>{t('composer.enclose.in')}</span><span>{t('composer.enclose.count', { n: atts.length, max: MAX_ATTACHMENTS })}</span></p>
+          <ul className="lc-encl-slots">
+            {Array.from({ length: MAX_ATTACHMENTS }, (_, i) => {
+              const a = atts[i]
+              if (!a) return <li key={'e' + i} className="lc-encl-slot is-empty" aria-hidden="true" />
+              const name = attName(a)
+              return (
+                <li key={a.id} className="lc-encl-slot">
+                  <button type="button" className={'lc-encl-item' + (selAtt?.id === a.id ? ' is-selected' : '')} aria-pressed={selAtt?.id === a.id}
+                    aria-label={t('composer.att.captionFor', { what: name })} onClick={() => setAttSel(a.id)}>
+                    {a.kind === 'photo' ? <img className="is-photo" src={a.src} alt="" /> : <KeepsakeArt id={a.src} width={40} />}
+                  </button>
+                  <button type="button" className="lc-encl-x" onClick={() => removeAtt(a.id)} aria-label={t('composer.att.remove', { what: name })} title={t('composer.att.remove', { what: name })}>×</button>
+                </li>
+              )
+            })}
+          </ul>
+          {selAtt && (
+            <div className="lc-encl-edit">
+              <input type="text" value={selAtt.caption ?? ''} maxLength={60} placeholder={t('composer.att.caption')} aria-label={t('composer.att.captionFor', { what: attName(selAtt) })}
+                onChange={e => patchAtt(selAtt.id, { caption: e.target.value || undefined })} />
+              {selAtt.kind === 'photo' && (
+                <label className="lc-check"><input type="checkbox" checked={!!sepia[selAtt.id]} onChange={() => toggleSepia(selAtt)} /> {t('composer.att.sepia')}</label>
+              )}
+            </div>
+          )}
+        </div>
         <button type="button" className="lc-btn is-quiet lc-addphoto" disabled={full || busy} onClick={() => fileRef.current?.click()}>
           {busy ? t('composer.att.developing') : t('composer.att.addPhoto')}
         </button>
         {photoError && <p className="lc-hint is-error" role="alert">{t('composer.att.photoError')}</p>}
         {full && <p className="lc-hint is-error">{t('composer.att.full', { n: MAX_ATTACHMENTS })}</p>}
-        <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.enclose', { n: KEEPSAKES.length })}
-          row={<div className="lc-grid is-keeps lc-row">{CURATED_KEEPS.map(keepSwatch)}</div>}>
-          <KeepsakePicker onPick={addKeepsake} disabled={full} />
-        </SeeAll>
-        {atts.length > 0 && (
-          <>
-            <h4 className="lc-family-title">{t('composer.enclose.laid')} ({atts.length}/{MAX_ATTACHMENTS})</h4>
-            <ul className="lc-attlist">
-              {atts.map(a => {
-                const name = a.kind === 'photo' ? t('composer.att.photo') : t(keepsakeById(a.src)?.nameKey ?? 'composer.att.keepsake')
-                return (
-                  <li key={a.id}>
-                    <span className="lc-attlist-thumb">{a.kind === 'photo' ? <img src={a.src} alt="" /> : <KeepsakeArt id={a.src} width={30} />}</span>
-                    <span className="lc-attlist-main">
-                      <span className="lc-attlist-name">{name}</span>
-                      <input type="text" value={a.caption ?? ''} maxLength={60} placeholder={t('composer.att.caption')} aria-label={t('composer.att.captionFor', { what: name })}
-                        onChange={e => patchAtt(a.id, { caption: e.target.value || undefined })} />
-                      {a.kind === 'photo' && (
-                        <label className="lc-check"><input type="checkbox" checked={!!sepia[a.id]} onChange={() => toggleSepia(a)} /> {t('composer.att.sepia')}</label>
-                      )}
-                    </span>
-                    <button type="button" className="lc-iconbtn" onClick={() => removeAtt(a.id)} aria-label={t('composer.att.remove', { what: name })} title={t('composer.att.remove', { what: name })}>{Icon.clear}</button>
-                  </li>
-                )
-              })}
-            </ul>
-          </>
-        )}
+        {KEEP_GROUPS.map(g => (
+          <div key={g.group} className="lc-keepgroup">
+            <h4 className="lc-family-title">{t(g.nameKey)}</h4>
+            {g.keepsakes.map(k => {
+              const inside = atts.some(a => a.kind !== 'photo' && a.src === k.id)
+              return (
+                <button key={k.id} type="button" className={'lc-keep' + (inside ? ' is-in' : '')} aria-pressed={inside} disabled={full && !inside} onClick={() => toggleKeepsake(k.id)}>
+                  <span className="lc-keep-art"><KeepsakeArt id={k.id} width={40} /></span>
+                  <span className="lc-keep-name">{t(k.nameKey)}</span>
+                  <span className="lc-keep-pill">{inside ? t('composer.enclose.added') : t('composer.enclose.add')}</span>
+                </button>
+              )
+            })}
+          </div>
+        ))}
       </>
     ),
     envelope: (
@@ -618,7 +637,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const sheet = (
     <div className="lc-desk-main">
       {drawing && (
-        <div className="lc-tray" role="toolbar" aria-label={t('composer.tray')}>
+        <div className="lc-encl" role="toolbar" aria-label={t('composer.tray')}>
           <PenTray tool={tool} pen={pen.tool} onTool={x => { if (x === 'eraser') setErasing(true); else { setErasing(false); pen.setTool(x) } }}
             size={pen.size} onSize={pen.setSize} inkColor={design.inkColor}
             canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
