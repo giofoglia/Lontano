@@ -79,6 +79,7 @@ export function Room({ rootRef, lit, onLit, paperColor, envelopeColor, waxColor,
     let scene: RoomScene | null = null
     let canvas: HTMLCanvasElement | null = null
     let raf = 0, lastT = 0, frames = 0, cssAt = 0, seatedSaid = false, seatedAt = 0
+    let last: Rect | null = null, skipped = 0
     let dpr = Math.min(2, window.devicePixelRatio || 1)
     let slow = 0, cpuMs = 0
     let lastW = 0, lastH = 0
@@ -118,12 +119,18 @@ export function Room({ rootRef, lit, onLit, paperColor, envelopeColor, waxColor,
       lastT = now
       frames++
       const s = scene
-      // once seated, the room only flickers and breathes: every other frame is plenty
-      if (s.phase !== 'live' || frames % 2 === 0) {
-        const r = measure()
-        if (r) s.setTarget(r)
+      // once seated, the room only flickers and breathes: every other frame is plenty, unless the
+      // sheet moved (the page scrolled): then the desk follows it on this very frame, without a glide
+      const r = measure()
+      const moved = !!r && !!last && (r.x !== last.x || r.y !== last.y)
+      const resized = !!r && (!last || r.w !== last.w || r.h !== last.h)
+      if (r) last = r
+      skipped += raw
+      if (s.phase !== 'live' || moved || resized || frames % 2 === 0) {
+        if (r) s.setTarget(r, moved && !resized)
         const t0 = performance.now()
-        const f = s.frame(Math.min(0.1, raw * (s.phase === 'live' ? 2 : 1)))
+        const f = s.frame(Math.min(0.1, skipped))
+        skipped = 0
         cpuMs += (performance.now() - t0 - cpuMs) * 0.1
         if (!seatedSaid && (s.phase === 'live' || s.progress > 0.88)) seated()
         if (seatedAt && now - seatedAt > 1100) { s.setPaperShown(false); seatedAt = 0 }

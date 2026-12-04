@@ -39,7 +39,8 @@ export interface RoomScene {
   resize(w: number, h: number, dpr: number): void
   setPixelRatio(dpr: number): void
   /** the HTML sheet, in canvas pixels; the first-person camera is fitted to it */
-  setTarget(r: Rect | null): void
+  /** `instant`: the sheet only moved (the page scrolled): the camera follows at once, no glide */
+  setTarget(r: Rect | null, instant?: boolean): void
   setLit(lit: boolean): void
   setPaperColor(c: string): void
   setPaperShown(v: boolean): void
@@ -405,10 +406,11 @@ export function createRoomScene(input: RoomInput): RoomScene {
       fitSeat()
     },
     setPixelRatio(dpr) { renderer.setPixelRatio(dpr); renderer.setSize(W, H, false) },
-    setTarget(r) {
+    setTarget(r, instant) {
       target = r
       if (r && r.w > 0) setPaperSize(PAPER_W * r.h / r.w)
       fitSeat()
+      if (instant && phase === 'live') { camPos.copy(seat.pos); camQuat.copy(seat.quat); camFov = seat.fov }
     },
     setLit(v) { litTarget = v ? 1 : 0 },
     setPaperColor(c) {
@@ -454,17 +456,18 @@ export function createRoomScene(input: RoomInput): RoomScene {
         if (p >= 1) { phase = 'live'; camPos.copy(seat.pos); camQuat.copy(seat.quat); camFov = seat.fov }
       }
       if (phase === 'live') {
-        // follow the seat (it moves with the page's scroll), with a breath and a hand-held drift of a few mm
+        // follow the seat (a scroll snaps it, see setTarget), with a faint breath
         const k = 1 - Math.exp(-dt * 14)
         camPos.lerp(seat.pos, k)
         camQuat.slerp(seat.quat, k)
         camFov += (seat.fov - camFov) * k
         const t = clock
         cam.position.copy(camPos)
-        cam.position.x += 0.0018 * Math.sin(t * 0.37) + 0.0007 * Math.sin(t * 1.13)
-        cam.position.y += 0.0022 * Math.sin(t * 2 * PI / 4.6)
-        cam.position.z += 0.0014 * Math.sin(t * 0.29 + 1)
-        eDrift.set(0.0012 * Math.sin(t * 0.41), 0.001 * Math.sin(t * 0.53 + 2), 0.0008 * Math.sin(t * 0.23))
+        // kept very small: the HTML sheet does not drift, so a bigger sway reads as the desk wobbling under it
+        cam.position.x += 0.0005 * Math.sin(t * 0.37)
+        cam.position.y += 0.0006 * Math.sin(t * 2 * PI / 4.6)
+        cam.position.z += 0.0004 * Math.sin(t * 0.29 + 1)
+        eDrift.set(0.0003 * Math.sin(t * 0.41), 0.00025 * Math.sin(t * 0.53 + 2), 0.0002 * Math.sin(t * 0.23))
         qDrift.setFromEuler(eDrift)
         cam.quaternion.copy(camQuat).multiply(qDrift)
         cam.fov = camFov
