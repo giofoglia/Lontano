@@ -10,9 +10,9 @@ import { INKS } from './inks'
 import { FONTS } from './fonts'
 import { HandSample } from './HandSample'
 import { STAMPS } from './stamps'
-import { SEAL_EMBLEMS, WAX_COLORS, WaxSeal, parseSealEmblem, sealEmblemsByGroup, waxSwatch, withSealEmblem } from './seals'
+import { WAX_COLORS } from './seals'
 import { KeepsakeArt, keepsakeById, keepsakesByGroup } from './keepsakes'
-import { SealPicker, StampAlbum } from './catalog/pickers'
+import { SealDesk, StampAlbum } from './catalog/pickers'
 import { ENVELOPE_STYLES, ENVELOPE_FAMILIES, EnvelopeArt } from './envelopes'
 import { AttachmentCard, SheetStage, useTextMetrics } from './sheet'
 import { DrawingCanvas } from './DrawingCanvas'
@@ -31,15 +31,7 @@ import { Room, canUseRoom } from './room/Room'
 export const MAX_ATTACHMENTS = 4
 const FONT_MIN = 18, FONT_MAX = 36
 
-// ---------- the first row of each step: a few good choices; the whole catalogue is one tap away ----------
-const pickIds = <T extends { id: string }>(all: T[], ids: string[]) => ids.map(i => all.find(x => x.id === i)).filter((x): x is T => !!x)
-/** keep the current choice in sight: if it is not in the row, it takes the first place */
-const withCurrent = <T extends { id: string }>(row: T[], current: T | undefined) =>
-  !current || row.some(x => x.id === current.id) ? row : [current, ...row.slice(0, -1)]
-const firstOfEach = <G, T>(groups: G[], items: (g: G) => T[], n: number) => groups.map(g => items(g)[0]).filter(Boolean).slice(0, n)
 const FONT_KINDS = ['script', 'hand', 'typewriter', 'serif'] as const
-const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest', 'navy', 'violet', 'black', 'ivory'])
-const CURATED_EMBLEMS = firstOfEach(sealEmblemsByGroup(), g => g.emblems, 6)
 const KEEP_GROUPS = keepsakesByGroup()
 
 export function defaultDesign(sender: User): LetterDesign {
@@ -188,21 +180,6 @@ function Drawers({ children }: { children: ReactNode }) {
   return <div className="lc-drawers" ref={ref}>{children}</div>
 }
 
-/** "See all …": the full catalogue in place of the first row, and back. */
-function SeeAll({ open, onToggle, label, row, children }: { open: boolean; onToggle: () => void; label: string; row: ReactNode; children: ReactNode }) {
-  const t = useT()
-  return open ? (
-    <>
-      <button type="button" className="lc-more is-open" aria-expanded="true" onClick={onToggle}><span aria-hidden="true">{'‹\u00a0'}</span>{t('composer.flow.fewer')}</button>
-      <div className="lc-all">{children}</div>
-    </>
-  ) : (
-    <>
-      {row}
-      <button type="button" className="lc-more" aria-expanded="false" onClick={onToggle}>{label}<span aria-hidden="true">{'\u00a0›'}</span></button>
-    </>
-  )
-}
 
 // ---------- the composer proper ----------
 function Composer({ sender, recipient, initial, onDone, onCancel, draft }: LetterComposerProps & { draft: Draft | null }) {
@@ -220,7 +197,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const [step, setStep] = useState(progress.step)
   const [maxReached, setMaxReached] = useState(progress.max)
   const [mode, setMode] = useState<'type' | 'draw'>('type')
-  const [all, setAll] = useState(false)
   const pen = usePenPrefs()
   const [erasing, setErasing] = useState(false)
   const tool: ToolId | 'eraser' = erasing ? 'eraser' : pen.tool
@@ -292,7 +268,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     setStep(n)
     setMaxReached(m => Math.max(m, n))
     setSealed(false)
-    setAll(false)
     if (STEPS[n] !== 'write') { setMode('type'); setErasing(false) }
     requestAnimationFrame(() => {
       const el = topRef.current
@@ -300,17 +275,13 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       const panel = panelRef.current
       panel?.scrollTo({ top: 0 })
       // a long list opens on the choice already made
-      const pick = panel?.querySelector<HTMLElement>('.lc-envrow.is-selected, .lc-hand.is-selected, .lk-mount.is-selected')
+      const pick = panel?.querySelector<HTMLElement>('.lc-envrow.is-selected, .lc-hand.is-selected, .lk-mount.is-selected, .lk-seal.is-selected')
       if (panel && pick) {
         const pr = panel.getBoundingClientRect(), er = pick.getBoundingClientRect()
         if (er.bottom > pr.bottom - 24) panel.scrollTo({ top: er.top - pr.top - pr.height / 3 })
       }
       if (focus) panelHead.current?.focus({ preventScroll: true })
     })
-  }
-  const toggleAll = () => {
-    setAll(a => !a)
-    requestAnimationFrame(() => panelRef.current?.scrollTo({ top: 0 }))
   }
 
   // attachments
@@ -399,14 +370,11 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} width={84} />
     </Swatch>
   )
-  const emblemId = parseSealEmblem(design.envelope.sealEmblem).emblem
   const handText = recipient ? t('composer.hand.sample', { name: recipient.name.split(' ')[0] }) : t('composer.font.sample')
   const curFontScale = FONTS.find(f => f.id === design.fontId)?.scale
   const curInk = INKS.find(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
   const curEnv = ENVELOPE_STYLES.find(e => e.id === design.envelope.styleId)
   const isEnvTinted = !!curEnv && curEnv.color.toLowerCase() !== design.envelope.color.toLowerCase()
-  const curEmblem = SEAL_EMBLEMS.find(e => e.id === emblemId)
-  const curWax = WAX_COLORS.find(w => w.color.toLowerCase() === design.envelope.sealColor.toLowerCase())
 
   const fontSize = (
     <div className="lc-field lc-range">
@@ -590,25 +558,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       </>
     ),
     stamp: <StampAlbum value={design.envelope.stampId} onChange={sid => patchEnv({ stampId: sid })} />,
-    seal: (
-      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.seal', { n: SEAL_EMBLEMS.length })}
-        row={<>
-          <h4 className="lc-family-title">{t('composer.flow.seal.wax')}</h4>
-          <div className="lc-grid is-wax lc-row">{withCurrent(CURATED_WAX, curWax).map(w => (
-            <Swatch key={w.id} selected={design.envelope.sealColor.toLowerCase() === w.color} label={t(w.nameKey)} onClick={() => patchEnv({ sealColor: w.color })}>
-              <span className="lc-waxstick" style={{ background: waxSwatch(w) }} />
-            </Swatch>
-          ))}</div>
-          <h4 className="lc-family-title">{t('composer.flow.seal.emblem')}</h4>
-          <div className="lc-grid is-seals lc-row">{withCurrent(CURATED_EMBLEMS, curEmblem).map(e => (
-            <Swatch key={e.id} selected={emblemId === e.id} label={t(e.nameKey)} onClick={() => patchEnv({ sealEmblem: withSealEmblem(design.envelope.sealEmblem, e.id) })}>
-              <WaxSeal cheap color={design.envelope.sealColor} emblem={e.id} initial={initialLetter} uid={sealUid + 'q' + e.id} size={46} />
-            </Swatch>
-          ))}</div>
-        </>}>
-        <SealPicker emblem={design.envelope.sealEmblem} color={design.envelope.sealColor} initial={initialLetter} uid={sealUid} onChange={patchEnv} />
-      </SeeAll>
-    ),
+    seal: <SealDesk emblem={design.envelope.sealEmblem} color={design.envelope.sealColor} initial={initialLetter} uid={sealUid} onChange={patchEnv} />,
     post: (
       <>
         <dl className="lc-summary">

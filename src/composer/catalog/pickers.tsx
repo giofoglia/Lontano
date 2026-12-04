@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useT } from '../../lib/i18n'
 import { Stamp, stampById, stampsBySeries } from '../stamps'
-import { SEAL_LETTERS, SEAL_TRIMS, WAX_COLORS, WaxSeal, isLetterEmblem, parseSealEmblem, sealEmblemsByGroup, sealLetter, waxSwatch, withSealEmblem, withSealLetter, withSealTrim } from '../seals'
+import { SEAL_EMBLEMS, SEAL_LETTERS, SEAL_TRIMS, WAX_COLORS, WaxSeal, isLetterEmblem, parseSealEmblem, sealEmblemsByGroup, sealLetter, waxSwatch, withSealEmblem, withSealLetter, withSealTrim } from '../seals'
 import type { SealTrim, WaxColorDef } from '../seals'
 import { KEEPSAKES, KeepsakeArt, keepsakesByGroup } from '../keepsakes'
 
@@ -70,8 +70,12 @@ const WAX_GROUPS: { id: string; match: (w: WaxColorDef) => boolean }[] = [
   { id: 'marbled', match: w => w.finish === 'marbled' },
 ]
 
-export function SealPicker({ emblem, color, initial, uid, onChange }: { emblem: string; color: string; initial?: string; uid: string; onChange: (patch: { sealEmblem?: string; sealColor?: string }) => void }) {
+type SealTab = 'emblem' | 'wax' | 'trim'
+
+/** The wax seal step: the seal as it stands on top, then one tab at a time (emblem, wax, what lies under it). */
+export function SealDesk({ emblem, color, initial, uid, onChange }: { emblem: string; color: string; initial?: string; uid: string; onChange: (patch: { sealEmblem?: string; sealColor?: string }) => void }) {
   const t = useT()
+  const [tab, setTab] = useState<SealTab>('emblem')
   const { emblem: emblemId, trim } = parseSealEmblem(emblem)
   // the letter on the lettered emblems: the chosen one, else the sender's initial
   const lettered = isLetterEmblem(emblemId)
@@ -89,69 +93,95 @@ export function SealPicker({ emblem, color, initial, uid, onChange }: { emblem: 
       </span>
     </span>
   )
-  const groups = sealEmblemsByGroup()
-  const currentGroup = groups.find(g => g.emblems.some(e => e.id === emblemId))?.group ?? 'initials'
-  const [filter, setFilter] = useState<string>(currentGroup)
-  const shown = filter === 'all' ? groups : groups.filter(g => g.group === filter)
-  const custom = !WAX_COLORS.some(w => w.color.toLowerCase() === color.toLowerCase())
-  const setTrim = (tr: SealTrim | null) => onChange({ sealEmblem: withSealTrim(emblem, tr) })
+  const waxDef = WAX_COLORS.find(w => w.color.toLowerCase() === color.toLowerCase())
+  const custom = !waxDef
+  const tabs: { id: SealTab; n: number }[] = [{ id: 'emblem', n: SEAL_EMBLEMS.length }, { id: 'wax', n: WAX_COLORS.length }, { id: 'trim', n: SEAL_TRIMS.length + 1 }]
   return (
-    <div className="lk-picker">
-      <div className="lk-current">
-        <span className="lk-current-art"><WaxSeal color={color} emblem={emblem} initial={initial} uid={uid + 'big'} size={104} /></span>
-        <span className="lk-current-text">
+    <div className="lk-sealdesk">
+      <div className="lk-chosen">
+        <span className="lk-chosen-art is-seal"><WaxSeal color={color} emblem={emblem} initial={initial} uid={uid + 'big'} size={84} /></span>
+        <span className="lk-chosen-text">
+          <small>{t('composer.seal.yours')}</small>
           <strong>{t('composer.seal.' + emblemId)}</strong>
-          <span>{custom ? t('composer.wax.custom') : t('composer.wax.' + (WAX_COLORS.find(w => w.color.toLowerCase() === color.toLowerCase())?.id ?? 'oxblood'))}</span>
-          <span className="lk-trims" role="group" aria-label={t('composer.seal.trim.title')}>
-            <span className="lk-trims-label">{t('composer.seal.trim.title')}</span>
-            {([null, ...SEAL_TRIMS] as (SealTrim | null)[]).map(tr => (
-              <button key={tr ?? 'none'} type="button" className={'lk-chip' + (trim === tr ? ' is-on' : '')} aria-pressed={trim === tr} onClick={() => setTrim(tr)}>{t('composer.seal.trim.' + (tr ?? 'none'))}</button>
-            ))}
-          </span>
+          <span>{custom ? t('composer.wax.custom') : t(waxDef.nameKey)}</span>
+          {trim && <span>{t('composer.seal.trim.' + trim)}</span>}
         </span>
       </div>
-      {lettered && (
-        <div className="lk-letterbox">
-          {strip(t(emblemId === 'monogram' ? 'composer.seal.letter.first' : 'composer.seal.letter.title'), first, l => setLetters(l + second))}
-          {emblemId === 'monogram' && strip(t('composer.seal.letter.second'), second, l => setLetters(first + l), t('composer.seal.letter.mirror'))}
-          <span className="lk-letter-hint">{t('composer.seal.letter.hint')}</span>
+      <div className="lk-seg" role="tablist" aria-label={t('composer.seal.title')}>
+        {tabs.map(x => (
+          <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} className={'lk-seg-tab' + (tab === x.id ? ' is-on' : '')} onClick={() => setTab(x.id)}>
+            {t('composer.seal.tab.' + x.id)} <span>{x.n}</span>
+          </button>
+        ))}
+      </div>
+      {tab === 'emblem' && (
+        <div role="tabpanel">
+          {lettered && (
+            <div className="lk-letterbox">
+              {strip(t(emblemId === 'monogram' ? 'composer.seal.letter.first' : 'composer.seal.letter.title'), first, l => setLetters(l + second))}
+              {emblemId === 'monogram' && strip(t('composer.seal.letter.second'), second, l => setLetters(first + l), t('composer.seal.letter.mirror'))}
+            </div>
+          )}
+          {sealEmblemsByGroup().map(g => (
+            <section key={g.group} aria-label={t(g.nameKey)}>
+              <h4 className="lc-family-title">{t(g.nameKey)}</h4>
+              <div className="lk-seal-grid">
+                {g.emblems.map(e => {
+                  const on = emblemId === e.id
+                  return (
+                    <button key={e.id} type="button" className={'lk-seal' + (on ? ' is-selected' : '')} aria-pressed={on} onClick={() => onChange({ sealEmblem: withSealEmblem(emblem, e.id) })}>
+                      <WaxSeal cheap color={color} emblem={e.art === null ? withSealLetter(e.id, first) : e.id} initial={initial} uid={uid + e.id} size={52} />
+                      <span>{t(e.nameKey)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
-      <Chips value={filter} onChange={setFilter} label={t('composer.seal.title')} options={groups.map(g => ({ id: g.group as string, name: t(g.nameKey), n: g.emblems.length }))} />
-      <div className="lk-scroll">
-        {shown.map(g => (
-          <div key={g.group} className="lc-family">
-            {filter === 'all' && <h4 className="lc-family-title">{t(g.nameKey)}</h4>}
-            <div className="lc-grid is-seals">
-              {g.emblems.map(e => (
-                <Tile key={e.id} selected={emblemId === e.id} label={t(e.nameKey)} onClick={() => onChange({ sealEmblem: withSealEmblem(emblem, e.id) })}>
-                  <WaxSeal cheap color={color} emblem={e.art === null ? withSealLetter(e.id, first) : e.id} initial={initial} uid={uid + e.id} size={50} />
-                </Tile>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="lk-wax" role="group" aria-label={t('composer.wax.title')}>
-        {WAX_GROUPS.map(wg => (
-          <div key={wg.id} className="lc-family">
-            <h4 className="lc-family-title">{t('composer.wax.group.' + wg.id)}</h4>
-            <div className="lc-grid is-wax">
-              {WAX_COLORS.filter(wg.match).map(w => (
-                <Tile key={w.id} selected={color.toLowerCase() === w.color} label={t(w.nameKey)} onClick={() => onChange({ sealColor: w.color })}>
-                  <span className="lc-waxstick" style={{ background: waxSwatch(w) }} />
-                </Tile>
-              ))}
+      {tab === 'wax' && (
+        <div role="tabpanel">
+          {WAX_GROUPS.map(wg => (
+            <section key={wg.id}>
+              <h4 className="lc-family-title">{t('composer.wax.group.' + wg.id)}</h4>
+              {WAX_COLORS.filter(wg.match).map(w => {
+                const on = color.toLowerCase() === w.color
+                return (
+                  <button key={w.id} type="button" className={'lk-waxrow' + (on ? ' is-selected' : '')} aria-pressed={on} onClick={() => onChange({ sealColor: w.color })}>
+                    <span className="lk-waxrow-stick" style={{ background: waxSwatch(w) }} aria-hidden="true" />
+                    <span className="lk-waxrow-name">{t(w.nameKey)}</span>
+                    <small>{on ? t('composer.env.chosen') : ''}</small>
+                  </button>
+                )
+              })}
               {wg.id === 'plain' && (
-                <label className={'lc-swatch lc-waxmix' + (custom ? ' is-selected' : '')} title={t('composer.wax.custom')}>
-                  <span className="lc-waxstick is-mix" style={{ background: custom ? color : undefined }} />
-                  <input type="color" value={color} onChange={e => onChange({ sealColor: e.target.value })} aria-label={t('composer.wax.custom')} />
+                <label className={'lk-waxrow' + (custom ? ' is-selected' : '')}>
+                  <span className="lk-waxrow-stick is-mix" style={custom ? { background: color } : undefined} aria-hidden="true" />
+                  <span className="lk-waxrow-name">{t('composer.wax.custom')}</span>
+                  <small>{custom ? t('composer.env.chosen') : ''}</small>
+                  <input type="color" className="lc-visually-hidden" value={color} onChange={e => onChange({ sealColor: e.target.value })} />
                 </label>
               )}
-            </div>
-          </div>
-        ))}
-      </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {tab === 'trim' && (
+        <div role="tabpanel">
+          <h4 className="lc-family-title">{t('composer.seal.trim.title')}</h4>
+          {([null, ...SEAL_TRIMS] as (SealTrim | null)[]).map(tr => {
+            const on = trim === tr
+            return (
+              <button key={tr ?? 'none'} type="button" className={'lk-waxrow is-trim' + (on ? ' is-selected' : '')} aria-pressed={on} onClick={() => onChange({ sealEmblem: withSealTrim(emblem, tr) })}>
+                <span className="lk-waxrow-seal"><WaxSeal cheap color={color} emblem={withSealTrim(emblem, tr)} initial={initial} uid={uid + 'tr' + (tr ?? 'none')} size={52} /></span>
+                <span className="lk-waxrow-name">{t('composer.seal.trim.' + (tr ?? 'none'))}</span>
+                <small>{on ? t('composer.env.chosen') : ''}</small>
+              </button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
