@@ -60,3 +60,16 @@
 /* the bar sits at the foot of the screen even when a step is short */
 .rm-root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 .rm-root > .lc-desk { flex: 1 0 auto; width: 100%; }
+
+/* ---------- paper: drawers of sheets, one row per family, scrolled sideways ---------- */
+.lc-drawers { display: grid; gap: .2rem; }
+.lc-drawer-row .lc-family-title { display: flex; justify-content: space-between; align-items: baseline; margin: .5rem 0 0; padding-bottom: .15rem; border-bottom: 1px dotted var(--line); }
+.lc-drawer-row .lc-family-title small { font-family: var(--font-type); font-size: .7rem; color: var(--ink-soft); }
+.lc-strip { display: flex; gap: .55rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: .45rem .15rem .35rem; scrollbar-width: thin; scrollbar-color: #c9b88f transparent; }
+.lc-strip > .lc-swatch { flex: none; width: 100px; scroll-snap-align: start; align-content: start; }
+.lc-strip.is-papers .lc-paper-thumb { box-shadow: 0 1px 2px rgba(30,42,34,.25), 0 5px 10px -5px rgba(30,42,34,.4); }
+.lc-strip.is-papers > .lc-swatch:nth-child(3n+1) .lc-paper-thumb { rotate: -1.4deg; }
+.lc-strip.is-papers > .lc-swatch:nth-child(3n+2) .lc-paper-thumb { rotate: 1.1deg; }
+.lc-strip.is-papers > .lc-swatch:nth-child(3n) .lc-paper-thumb { rotate: -.5deg; }
+.lc-strip.is-papers > .lc-swatch.is-selected .lc-paper-thumb { rotate: 0deg; }
+.lc-strip .lc-swatch-name { font-family: var(--font-body); font-size: .8rem; letter-spacing: 0; line-height: 1.2; text-align: center; }

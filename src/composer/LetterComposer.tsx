@@ -36,7 +36,6 @@ const pickIds = <T extends { id: string }>(all: T[], ids: string[]) => ids.map(i
 const withCurrent = <T extends { id: string }>(row: T[], current: T | undefined) =>
   !current || row.some(x => x.id === current.id) ? row : [current, ...row.slice(0, -1)]
 const firstOfEach = <G, T>(groups: G[], items: (g: G) => T[], n: number) => groups.map(g => items(g)[0]).filter(Boolean).slice(0, n)
-const CURATED_PAPERS = pickIds(PAPERS, ['cream-laid', 'white-wove', 'azure-laid', 'rose', 'deckle', 'floral', 'parchment', 'airmail'])
 const CURATED_FONTS = pickIds(FONTS, ['belle', 'pinyon', 'dancing', 'homemade', 'caveat', 'elite'])
 const CURATED_INKS = pickIds(INKS, ['irongall', 'sepia', 'prussian', 'royal', 'oxblood', 'violet', 'forest', 'peacock'])
 const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest', 'navy', 'violet', 'black', 'ivory'])
@@ -195,6 +194,17 @@ function DeskSheet({ design, update, drawing, tool, size, extraH, drawRef, onDra
       </PaperSheet>
     </SheetStage>
   )
+}
+
+/** Drawers of sheets: one row per family, scrolled sideways; the chosen sheet is brought into view once. */
+function Drawers({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const on = ref.current?.querySelector<HTMLElement>('.lc-swatch.is-selected')
+    const strip = on?.parentElement
+    if (on && strip) strip.scrollLeft = on.offsetLeft - strip.offsetLeft - 12
+  }, [])
+  return <div className="lc-drawers" ref={ref}>{children}</div>
 }
 
 /** "See all …": the full catalogue in place of the first row, and back. */
@@ -383,11 +393,11 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
 
   // ---------- the choices of each step ----------
   const paperSwatch = (p: typeof PAPERS[number]) => (
-    <Swatch key={p.id} named selected={paperBaseId(design.paperId) === p.id} label={t(p.nameKey)} onClick={() => patch({ paperId: paperIdFor(p, sender.name) })}><PaperThumb paper={p} /></Swatch>
+    <Swatch key={p.id} named selected={paperBaseId(design.paperId) === p.id} label={t(p.nameKey)} onClick={() => patch({ paperId: paperIdFor(p, sender.name) })}><PaperThumb paper={p} width={84} /></Swatch>
   )
   const customSwatch = (
     <Swatch key="custom" named selected={design.paperId === 'custom'} label={t('composer.paper.custom')} onClick={() => patch({ paperId: 'custom', customPaper })}>
-      <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} />
+      <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} width={84} />
     </Swatch>
   )
   const fontSwatch = (f: typeof FONTS[number]) => (
@@ -408,7 +418,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
     <Swatch key={k.id} named label={t(k.nameKey)} onClick={() => addKeepsake(k.id)} disabled={full}><KeepsakeArt id={k.id} width={44} /></Swatch>
   )
   const emblemId = parseSealEmblem(design.envelope.sealEmblem).emblem
-  const curPaper = PAPERS.find(p => p.id === paperBaseId(design.paperId))
   const curFont = FONTS.find(f => f.id === design.fontId)
   const curInk = INKS.find(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
   const curEnv = ENVELOPE_STYLES.find(e => e.id === design.envelope.styleId)
@@ -427,17 +436,19 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
 
   const choices: Record<StepId, ReactNode> = {
     paper: (
-      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.paper', { n: PAPERS.length })}
-        row={<div className="lc-grid is-papers lc-row">{design.paperId === 'custom' ? [customSwatch, ...CURATED_PAPERS.slice(0, -1).map(paperSwatch)] : withCurrent(CURATED_PAPERS, curPaper).map(paperSwatch)}</div>}>
-        {PAPER_FAMILIES.map(fam => (
-          <div key={fam.id} className="lc-family">
-            <h4 className="lc-family-title">{t(fam.nameKey)}</h4>
-            <div className="lc-grid is-papers">{PAPERS.filter(p => p.family === fam.id).map(paperSwatch)}</div>
-          </div>
-        ))}
-        <div className="lc-family">
-          <h4 className="lc-family-title">{t('composer.paperfam.custom')}</h4>
-          <div className="lc-grid is-papers">{customSwatch}</div>
+      <Drawers>
+        {PAPER_FAMILIES.map(fam => {
+          const list = PAPERS.filter(p => p.family === fam.id)
+          return (
+            <div key={fam.id} className="lc-drawer-row">
+              <h4 className="lc-family-title"><span>{t(fam.nameKey)}</span><small>{list.length}</small></h4>
+              <div className="lc-strip is-papers">{list.map(paperSwatch)}</div>
+            </div>
+          )
+        })}
+        <div className="lc-drawer-row">
+          <h4 className="lc-family-title"><span>{t('composer.paperfam.custom')}</span><small>1</small></h4>
+          <div className="lc-strip is-papers">{customSwatch}</div>
           {design.paperId === 'custom' && (
             <div className="lc-custom">
               <div className="lc-field">
@@ -458,7 +469,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
             </div>
           )}
         </div>
-      </SeeAll>
+      </Drawers>
     ),
     hand: (
       <>
