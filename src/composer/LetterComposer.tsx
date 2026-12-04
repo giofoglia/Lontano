@@ -38,7 +38,6 @@ const withCurrent = <T extends { id: string }>(row: T[], current: T | undefined)
   !current || row.some(x => x.id === current.id) ? row : [current, ...row.slice(0, -1)]
 const firstOfEach = <G, T>(groups: G[], items: (g: G) => T[], n: number) => groups.map(g => items(g)[0]).filter(Boolean).slice(0, n)
 const FONT_KINDS = ['script', 'hand', 'typewriter', 'serif'] as const
-const CURATED_INKS = pickIds(INKS, ['irongall', 'sepia', 'prussian', 'royal', 'oxblood', 'violet', 'forest', 'peacock'])
 const CURATED_WAX = pickIds(WAX_COLORS, ['oxblood', 'vermilion', 'gold', 'forest', 'navy', 'violet', 'black', 'ivory'])
 const CURATED_ENVS = firstOfEach(ENVELOPE_FAMILIES, f => ENVELOPE_STYLES.filter(e => e.family === f.id), 6)
 const CURATED_STAMPS = firstOfEach(stampsBySeries(), g => g.stamps, 8)
@@ -116,19 +115,6 @@ function Swatch({ selected, label, onClick, children, className, named, disabled
       {children}
       {named && <span className="lc-swatch-name">{label}</span>}
     </button>
-  )
-}
-
-function InkBottle({ color }: { color: string }) {
-  return (
-    <svg width="34" height="42" viewBox="0 0 36 44" aria-hidden="true">
-      <rect x="12" y="1.5" width="12" height="7.5" rx="1.5" fill="#3b2a1c" />
-      <path d="M10.5 9 h15 v4 l6.5 5.5 v22 a2 2 0 0 1 -2 2 h-24 a2 2 0 0 1 -2 -2 v-22 l6.5 -5.5z" fill="rgba(255,255,255,.5)" stroke="#5b4a3a" strokeWidth="1" />
-      <path d="M5.2 22 h25.6 v17.6 a1.6 1.6 0 0 1 -1.6 1.6 h-22.4 a1.6 1.6 0 0 1 -1.6 -1.6z" fill={color} />
-      <rect x="10" y="26.5" width="16" height="9.5" fill="#f3e8d0" stroke="rgba(0,0,0,.25)" strokeWidth=".5" />
-      <path d="M12.5 30 h11 M12.5 33 h7" stroke={color} strokeWidth="1" />
-      <path d="M8 21 v17" stroke="#fff" strokeWidth="1.4" opacity=".45" strokeLinecap="round" />
-    </svg>
   )
 }
 
@@ -401,9 +387,6 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       <PaperThumb paper={resolvePaper({ paperId: 'custom', customPaper })} width={84} />
     </Swatch>
   )
-  const inkSwatch = (i: typeof INKS[number]) => (
-    <Swatch key={i.id} named selected={design.inkColor.toLowerCase() === i.color} label={t(i.nameKey)} onClick={() => patch({ inkColor: i.color })}><InkBottle color={i.color} /></Swatch>
-  )
   const envSwatch = (s: typeof ENVELOPE_STYLES[number]) => (
     <Swatch key={s.id} named selected={design.envelope.styleId === s.id} label={t(s.nameKey)} onClick={() => patchEnv({ styleId: s.id, color: s.color })}>
       <span className="lc-envthumb"><EnvelopeArt cheap design={{ ...design, envelope: { ...design.envelope, styleId: s.id, color: s.color } }} from={null} to={null} side="back" flap="open" headroom={142} /></span>
@@ -414,6 +397,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   )
   const emblemId = parseSealEmblem(design.envelope.sealEmblem).emblem
   const handText = recipient ? t('composer.hand.sample', { name: recipient.name.split(' ')[0] }) : t('composer.font.sample')
+  const curFontScale = FONTS.find(f => f.id === design.fontId)?.scale
   const curInk = INKS.find(i => i.color.toLowerCase() === design.inkColor.toLowerCase())
   const curEnv = ENVELOPE_STYLES.find(e => e.id === design.envelope.styleId)
   const curStamp = stampById(design.envelope.stampId)
@@ -485,17 +469,29 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
       </>
     ),
     ink: (
-      <SeeAll open={all} onToggle={toggleAll} label={t('composer.flow.seeAll.ink', { n: INKS.length })}
-        row={<div className="lc-grid is-inks lc-row">{withCurrent(CURATED_INKS, curInk).map(inkSwatch)}</div>}>
-        <div className="lc-grid is-inks">
-          {INKS.map(inkSwatch)}
-          <label className={'lc-swatch lc-inkmix' + (isInkCustom ? ' is-selected' : '')}>
-            <InkBottle color={design.inkColor} />
-            <input type="color" value={design.inkColor} onChange={e => patch({ inkColor: e.target.value })} aria-label={t('composer.ink.custom')} />
-            <span className="lc-swatch-name">{t('composer.ink.custom')}</span>
-          </label>
+      <>
+        <div className="lc-inktry" style={{ color: design.inkColor }}>
+          <HandSample family={m.family} text={handText} maxSize={30 * (curFontScale ?? 1)} height={52} />
+          <span className="lc-inktry-name">{curInk ? t(curInk.nameKey) : t('composer.ink.custom')}</span>
         </div>
-      </SeeAll>
+        <div className="lc-drops">
+          {INKS.map(i => {
+            const on = design.inkColor.toLowerCase() === i.color
+            return (
+              <button key={i.id} type="button" className={'lc-drop' + (on ? ' is-selected' : '')} aria-pressed={on} onClick={() => patch({ inkColor: i.color })}>
+                <i style={{ background: i.color }} aria-hidden="true" />
+                <span>{t(i.nameKey)}</span>
+              </button>
+            )
+          })}
+        </div>
+        <label className={'lc-inkown' + (isInkCustom ? ' is-selected' : '')}>
+          <span className="lc-inkown-well" style={isInkCustom ? { background: design.inkColor } : undefined} aria-hidden="true" />
+          <input type="color" className="lc-visually-hidden" value={design.inkColor} onChange={e => patch({ inkColor: e.target.value })} />
+          <span>{t('composer.ink.custom')}</span>
+          <small>{t('composer.ink.any')}</small>
+        </label>
+      </>
     ),
     write: (
       <>

@@ -86,3 +86,22 @@
 .lc-handsample svg { display: block; }
 .lc-hand-name { font-family: var(--font-type); font-size: .66rem; letter-spacing: .02em; color: var(--ink-soft); white-space: nowrap; }
 .lc-hand.is-selected .lc-hand-name { color: var(--ink); }
+
+/* ---------- ink: a sample line in the chosen ink, then the inks as drops ---------- */
+.lc-inktry { display: grid; justify-items: center; gap: .1rem; padding: .5rem .8rem .55rem; margin: .1rem 0 .7rem; background: #fffaf0; border: 1px solid #ddd1b3; border-radius: 3px; }
+.lc-inktry .lc-handsample { width: 100%; }
+.lc-inktry-name { font-family: var(--font-type); font-size: .66rem; letter-spacing: .02em; color: var(--ink-soft); }
+.lc-drops { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem .35rem; }
+.lc-drop { display: grid; justify-items: center; align-content: start; gap: .35rem; min-width: 0; padding: .5rem .15rem .4rem; border: 1px solid transparent; border-radius: 3px; background: transparent; cursor: pointer; }
+.lc-drop i { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 -3px 4px rgba(0,0,0,.25), inset 0 2px 3px rgba(255,255,255,.25); }
+.lc-drop span { font-family: var(--font-type); font-size: .62rem; line-height: 1.2; text-align: center; color: var(--ink-soft); overflow-wrap: anywhere; }
+.lc-drop:hover { background: rgba(31,61,49,.04); }
+.lc-drop.is-selected { background: #fffaf0; border-color: var(--wax); box-shadow: 0 0 0 1px var(--wax); }
+.lc-drop.is-selected span { color: var(--ink); }
+.lc-drop:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.lc-inkown { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: .7rem; min-height: 48px; margin-top: .5rem; padding: 0 .6rem;
+  border-top: 1px solid var(--line); cursor: pointer; font-size: .95rem; }
+.lc-inkown small { font-family: var(--font-type); font-size: .62rem; color: var(--ink-soft); }
+.lc-inkown-well { width: 26px; height: 26px; border-radius: 50%; margin-left: 2px; background: conic-gradient(#b3331c, #c9a227, #1e4a30, #12626a, #2743a6, #522b82, #b3331c); box-shadow: inset 0 0 0 2px #fffaf0, 0 0 0 1px #b8a984; }
+.lc-inkown.is-selected { background: #fffaf0; box-shadow: inset 3px 0 0 var(--wax); }
+.lc-inkown:focus-within { outline: 2px solid var(--green); outline-offset: -2px; }
