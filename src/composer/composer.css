@@ -419,3 +419,16 @@ textarea.lc-ink-input::placeholder { color: currentColor; opacity: .38; }
 @media (max-width: 760px) {
   .lc-envstage.is-seal .lc-envfig, .lc-envstage.is-stamp .lc-envfig { max-width: min(100%, 420px); }
 }
+
+/* ---------- Pen: the ledge of instruments stands right of the sheet (below it on a phone, kept above Back and Next) ---------- */
+.lc-pens { z-index: 14; }
+@media (min-width: 900px) {
+  .lc-composer[data-step='write'] .lc-desk-main.is-pen { display: grid; grid-template-columns: minmax(0, var(--lc-sheetw, 660px)) auto; column-gap: 140px;
+    justify-content: center; align-items: start; padding-right: 0; }
+  .lc-desk-main.is-pen > :not(.lc-pens) { grid-column: 1; }
+  .lc-composer[data-step='write'] .lc-desk-main.is-pen > :not(.lc-pens) { max-width: none; margin-left: 0; margin-right: 0; }
+  .lc-desk-main.is-pen > .lc-pens { grid-column: 2; grid-row: 1 / span 3; position: sticky; top: 16px; }
+}
+@media (max-width: 899px) {
+  .lc-pens { position: sticky; bottom: var(--lc-foot, 96px); margin: 10px 8px 0; padding-bottom: 8px; }
+}

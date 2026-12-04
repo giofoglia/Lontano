@@ -66,6 +66,7 @@
   .rm-root .lc-desk { padding-top: 3.4rem; }
   /* the sheet a little right of centre: the candle keeps its corner of the view */
   .rm-root .lc-desk-main { padding-left: clamp(0px, 14vw - 20px, 200px); }
+  .rm-root { --lc-sheetw: 540px; }
   .rm-root .lc-desk-sheet, .rm-root .lc-desk-under, .rm-root .lc-desk-note, .rm-root .lc-desk-atts { max-width: 540px; }
   /* before writing, the sheet is a preview: smaller, more of the desk in view; at the Write step the writer leans in */
   .rm-root:not([data-step='write']) .lc-desk-sheet { max-width: min(540px, calc((100vh - 300px) / 1.4)); }

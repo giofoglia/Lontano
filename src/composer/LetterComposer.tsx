@@ -577,16 +577,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
 
   // ---------- what lies on the leather pad ----------
   const sheet = (
-    <div className="lc-desk-main">
-      {drawing && (
-        <div className="lc-encl" role="toolbar" aria-label={t('composer.tray')}>
-          <PenTray tool={tool} pen={pen.tool} onTool={x => { if (x === 'eraser') setErasing(true); else { setErasing(false); pen.setTool(x) } }}
-            size={pen.size} onSize={pen.setSize} inkColor={design.inkColor}
-            canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
-            onUndo={() => drawRef.current?.undo()} onRedo={() => drawRef.current?.redo()} onClear={() => drawRef.current?.clear()} />
-          {cleanButton}
-        </div>
-      )}
+    <div className={'lc-desk-main' + (drawing ? ' is-pen' : '')}>
       {drawing && <p className="lc-desk-note">{t('composer.draw.hint')}</p>}
       <div className="dk-pad">
         <div className="lc-desk-sheet">
@@ -605,6 +596,14 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         )}
       </div>
       {under}
+      {drawing && (
+        <div className="lc-pens" role="toolbar" aria-label={t('composer.tray')}>
+          <PenTray tool={tool} pen={pen.tool} onTool={x => { if (x === 'eraser') setErasing(true); else { setErasing(false); pen.setTool(x) } }}
+            size={pen.size} onSize={pen.setSize} inkColor={design.inkColor}
+            canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
+            onUndo={() => drawRef.current?.undo()} onRedo={() => drawRef.current?.redo()} onClear={() => drawRef.current?.clear()} />
+        </div>
+      )}
     </div>
   )
   const envelopes = (
