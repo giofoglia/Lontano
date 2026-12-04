@@ -60,9 +60,12 @@ export async function acceptInvite(token: string, password: string, name?: strin
 const toUser = (r: any): User => ({ id: r.id, name: r.name, place: r.place })
 const toLetter = (r: any): StoredLetter => ({
   id: r.id, fromId: r.from_id, toId: r.to_id, transport: r.transport, journey: r.journey, design: r.cover,
-  sentAt: Date.parse(r.sent_at), arrivesAt: Date.parse(r.arrives_at), openedAt: r.opened_at ? Date.parse(r.opened_at) : undefined,
+  sentAt: Date.parse(r.sent_at), arrivesAt: arrival(r.arrives_at), openedAt: r.opened_at ? Date.parse(r.opened_at) : undefined,
   hasContent: false,
 })
+
+/** A recipient is not told when a letter will arrive: the server leaves the time blank until it has. */
+const arrival = (v: string | null): number => (v ? Date.parse(v) : Infinity)
 
 let refreshing: Promise<void> | null = null
 /** Cheap poll: member list, plus letter ids and opened marks; full rows only for letters not seen before. */
@@ -72,19 +75,21 @@ export function refresh(): Promise<void> {
     try {
       const [{ data: profiles }, { data: heads }] = await Promise.all([
         supabase.from('profiles').select('id, name, place, is_admin'),
-        supabase.from('letters').select('id, opened_at'),
+        supabase.rpc('letter_heads'),
       ])
       if (!profiles || !heads) return
       const known = new Map(state.letters.map(l => [l.id, l]))
-      const missing = heads.filter(h => !known.has(h.id)).map(h => h.id)
+      const missing = (heads as any[]).filter(h => !known.has(h.id)).map(h => h.id)
       let fresh: StoredLetter[] = []
       if (missing.length) {
-        const { data } = await supabase.from('letters').select('*').in('id', missing)
+        const { data } = await supabase.rpc('my_letters', { p_ids: missing })
         fresh = (data ?? []).map(toLetter)
       }
-      const opened = new Map(heads.map(h => [h.id, h.opened_at ? Date.parse(h.opened_at) : undefined]))
-      const letters = [...fresh, ...state.letters.filter(l => opened.has(l.id))]
-        .map(l => (l.openedAt === opened.get(l.id) ? l : { ...l, openedAt: opened.get(l.id) }))
+      const head = new Map((heads as any[]).map(h => [h.id, { openedAt: h.opened_at ? Date.parse(h.opened_at) : undefined, arrivesAt: arrival(h.arrives_at) }]))
+      const letters = [...fresh, ...state.letters.filter(l => head.has(l.id))].map(l => {
+        const h = head.get(l.id)!
+        return l.openedAt === h.openedAt && l.arrivesAt === h.arrivesAt ? l : { ...l, ...h }
+      })
       const me = profiles.find(p => p.id === state.meId)
       commit({ users: profiles.map(toUser), letters, isAdmin: !!me?.is_admin })
       scheduleArrival()
@@ -148,8 +153,10 @@ export function initStore() {
 export async function sendLetter(toId: string, transport: TransportId, journey: Journey, design: LetterDesign): Promise<StoredLetter> {
   const { data: id, error } = await supabase.rpc('send_letter', { p_to: toId, p_transport: transport, p_journey: journey, p_design: design })
   if (error) throw error
-  const { data: row, error: e2 } = await supabase.from('letters').select('*').eq('id', id).single()
+  const { data: rows, error: e2 } = await supabase.rpc('my_letters', { p_ids: [id] })
   if (e2) throw e2
+  const row = (rows as any[])[0]
+  if (!row) throw new Error('letter not found')
   setSkew(Date.parse(row.sent_at) - Date.now())
   const letter: StoredLetter = { ...toLetter(row), design, hasContent: true }
   commit({ letters: [letter, ...state.letters.filter(l => l.id !== letter.id)] })

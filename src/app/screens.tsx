@@ -141,7 +141,7 @@ export function Mailbox() {
   useEffect(() => { sessionStorage.setItem('lontano.tab', tab) }, [tab])
   if (!me) return null
   const arrived = letters.filter(l => l.toId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
-  const incoming = letters.filter(l => l.toId === me.id && l.arrivesAt > n).sort((a, b) => a.arrivesAt - b.arrivesAt)
+  const incoming = letters.filter(l => l.toId === me.id && l.arrivesAt > n).sort((a, b) => nominalArrival(a) - nominalArrival(b))
   const sent = letters.filter(l => l.fromId === me.id).sort((a, b) => b.sentAt - a.sentAt)
   const lists = { arrived, incoming, sent }
   const unread = arrived.filter(l => !l.openedAt).length
