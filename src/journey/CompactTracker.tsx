@@ -4,7 +4,7 @@ import type { Letter, User } from '../types'
 import { useNow } from '../lib/clock'
 import { useT } from '../lib/i18n'
 import { landRings } from './land'
-import { kmAt, pointAtKm, travelledCoords } from './position'
+import { courierState, pointAtKm, travelledCoords } from './position'
 import { CourierSprite, SPRITE_ANCHOR, SPRITE_H } from './sprites'
 import { TRANSPORTS } from './transports'
 import type { LonLat } from './geo'
@@ -93,11 +93,11 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
     return { land, legs, stops, proj, path, a: proj(first ?? [fromPlace.lon, fromPlace.lat]), b: proj(last ?? [toPlace.lon, toPlace.lat]) }
   }, [journey, w, h, fromPlace, toPlace])
 
-  const arrived = nowMs >= letter.arrivesAt
-  const km = arrived ? journey.totalKm : kmAt(journey, nowMs - letter.sentAt)
+  const st = courierState(letter, nowMs)
+  const { arrived, hidden, km } = st
   const p = pointAtKm(journey, km)
   const [mx, myy] = base.proj([p.lon, p.lat])
-  const pct = journey.totalKm > 0 ? Math.round((km / journey.totalKm) * 100) : 100
+  const pct = Math.round(st.fraction * 100)
   const done = travelledCoords(journey, km).map(base.path).join('')
   const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
   const west = p.bearing > 180
@@ -109,7 +109,7 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
 
   return (
     <div ref={box} className={'lj-compact' + (arrived ? ' lj-arrived' : '') + (className ? ' ' + className : '')}
-      role="img" aria-label={arrived ? t('journey.compact.arrived') : t('journey.compact.label', { from: from.place.name, to: to.place.name, pct })}>
+      role="img" aria-label={arrived ? t('journey.compact.arrived') : hidden ? t('journey.compact.quiet', { to: to.place.name }) : t('journey.compact.label', { from: from.place.name, to: to.place.name, pct })}>
       <svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <rect width={w} height={h} className="lj-c-sea" />
         <path d={base.land} className="lj-c-coast" />
@@ -120,12 +120,12 @@ export function CompactTracker({ letter, from, to, every = 20000, className }: P
         <circle cx={base.a[0]} cy={base.a[1]} r="2.6" className="lj-c-origin" />
         <circle cx={base.b[0]} cy={base.b[1]} r="3" className="lj-c-dest" />
         <circle cx={base.b[0]} cy={base.b[1]} r="1" className="lj-c-dest-pip" />
-        {!arrived && <circle cx={mx} cy={myy} r="5" className="lj-c-pulse" />}
-        <circle cx={mx} cy={myy} r="2.6" className="lj-c-letter" />
+        {!arrived && !hidden && <circle cx={mx} cy={myy} r="5" className="lj-c-pulse" />}
+        {!hidden && <circle cx={mx} cy={myy} r="2.6" className="lj-c-letter" />}
       </svg>
-      <span className="lj-c-icon" style={{ left: `${(mx / w) * 100}%`, top: `${(myy / h) * 100}%`, transform: `translate(-50%, ${(drop - 100).toFixed(1)}%) scaleX(${west ? -1 : 1})` }}>
+      {!hidden && <span className="lj-c-icon" style={{ left: `${(mx / w) * 100}%`, top: `${(myy / h) * 100}%`, transform: `translate(-50%, ${(drop - 100).toFixed(1)}%) scaleX(${west ? -1 : 1})` }}>
         <span className="lj-c-bob"><CourierSprite mode={mode} motion={waiting ? 'resting' : 'still'} size={iconSize} /></span>
-      </span>
+      </span>}
       <span className="lj-c-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
       {arrived && <span className="lj-c-stamp">{t('journey.compact.arrived')}</span>}
     </div>

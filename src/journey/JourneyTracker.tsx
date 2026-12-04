@@ -1,5 +1,5 @@
 // The centerpiece: a live antique map on which a letter crawls towards its reader.
-import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Map as MlMap, Marker, LngLatBounds, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type LngLatLike } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -10,9 +10,9 @@ import { useNow } from '../lib/clock'
 import { useLang, useT } from '../lib/i18n'
 import { cityName, nearestCity } from './cities'
 import { CompactTracker } from './CompactTracker'
-import { fmtDateTime, fmtKm, splitCountdown } from './format'
+import { fmtDateTime, fmtKm } from './format'
 import { sunAt } from './geo'
-import { pointAtKm, positionAt, travelledCoords } from './position'
+import { courierState, nominalArrival, pointAtKm, positionAt, travelledCoords } from './position'
 import { CourierSprite, SPRITE_ANCHOR, SPRITE_H, SPRITE_W } from './sprites'
 import { TRANSPORTS } from './transports'
 import { MAP_COLORS, addStyleImage, buildingExtrusion, hazeSky, vintageStyle } from './vintageStyle'
@@ -33,6 +33,8 @@ export interface JourneyTrackerProps {
   to: User
   /** small, static, non-interactive thumbnail (SVG, no map engine) */
   compact?: boolean
+  /** who is looking: only the sender is given an estimate of arrival */
+  viewerId?: string
 }
 
 export function JourneyTracker(props: JourneyTrackerProps) {
@@ -139,16 +141,19 @@ function dotImage(kind: string): ImageData | null {
   return g.getImageData(0, 0, s, s)
 }
 
-function FullTracker({ letter, from, to }: JourneyTrackerProps) {
+function FullTracker({ letter, from, to, viewerId }: JourneyTrackerProps) {
   const t = useT()
   const lang = useLang()
   const nowMs = useNow(1000)
   const journey = letter.journey
 
-  const arrived = nowMs >= letter.arrivesAt
+  // the courier keeps its carrier's pace and slips off the map for the last stretch; the post decides the rest
+  const st = courierState(letter, nowMs)
+  const { arrived, hidden } = st
   const elapsed = nowMs - letter.sentAt
   const pos = useMemo(() => positionAt(journey, arrived ? journey.totalMs : elapsed), [journey, arrived, elapsed])
-  const targetKm = arrived ? journey.totalKm : pos.kmDone
+  const targetKm = st.km
+  const hiddenRef = useRef(hidden)
 
   const mapEl = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
@@ -182,7 +187,6 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
   const frameRef = useRef({ resting: false, night: 0 })
   const kickRef = useRef<() => void>(() => {})
   const camRef = useRef({ blend0: 0, last: 0, zoomOff: 0, userAt: 0, resume: false })
-  const compassRef = useRef<SVGSVGElement>(null)
   const hazeRef = useRef<HTMLDivElement>(null)
   const kmNow = (ts: number) => {
     const a = kmAnim.current
@@ -219,7 +223,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
           map.setPaintProperty('lj-trail-line', 'line-gradient', trailGradient(medium))
           map.setPaintProperty('lj-trail-line', 'line-width', medium === 'sea' ? 15 : medium === 'air' ? 5 : 11)
         }
-        const c = km >= journey.totalKm ? [] : trailCoords(journey, km, map)
+        const c = km >= journey.totalKm || hiddenRef.current ? [] : trailCoords(journey, km, map)
         trail.setData({ type: 'FeatureCollection', features: c.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }] : [] })
       }
     }
@@ -243,7 +247,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     const cam = camRef.current
     cam.zoomOff = 0
     cam.blend0 = performance.now() + duration
-    if (layerRef.current && !layerRef.current.failed && HAS_3D[mode]) {
+    if (layerRef.current && !layerRef.current.failed && HAS_3D[mode] && !hiddenRef.current) {
       const c = chaseRef.current
       const h = map.getContainer().clientHeight
       const b = chordBearing(journey, km, Math.max(0.15, (metresPerPixel(CHASE[mode].zoom, p.lat) * 260) / 1000))
@@ -312,7 +316,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const p = pointAtKm(journey, shownKm.current)
       const mode = journey.legs[p.legIndex]?.mode ?? 'foot'
       holder.style.setProperty('--lj-ms', String(markerScale(map, mode, followRef.current)))
-      if (!readyRef.current || shownKm.current >= journey.totalKm) return
+      if (!readyRef.current || shownKm.current >= journey.totalKm || hiddenRef.current) return
       const c = trailCoords(journey, shownKm.current, map)
       ;(map.getSource('lj-trail') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: c.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }] : [] })
     })
@@ -355,14 +359,14 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       const mode = journey.legs[p.legIndex]?.mode ?? letter.transport
       const following = followRef.current
       // the figure when close, the engraved sprite when far: while following, the reader's own zoom decides
-      const on = HAS_3D[mode] && Math.max(map.getZoom(), following ? chaseZoom(mode, chaseRef.current, isSmall(map)) + camRef.current.zoomOff : -1) >= min3dZoom(mode)
+      const on = !hiddenRef.current && HAS_3D[mode] && Math.max(map.getZoom(), following ? chaseZoom(mode, chaseRef.current, isSmall(map)) + camRef.current.zoomOff : -1) >= min3dZoom(mode)
       if (on !== use3dRef.current) {
         setOn(on)
         if (on) camRef.current.blend0 = ts
         else {
           markerRef.current?.setLngLat([p.lon, p.lat])
           // a ship takes over: back to the flat chart at its usual distance
-          if (following && !HAS_3D[mode]) map.easeTo({ center: [p.lon, p.lat], zoom: followZoom(map, mode, p.lon, p.lat), pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 1800 })
+          if (following && (!HAS_3D[mode] || hiddenRef.current)) map.easeTo({ center: [p.lon, p.lat], zoom: followZoom(map, mode, p.lon, p.lat), pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 1800 })
         }
       }
       layer.frame = { km, mode, resting: frameRef.current.resting, night: frameRef.current.night, show: on }
@@ -381,7 +385,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     const resume = () => {
       resumeTimer = 0
       const cam = camRef.current
-      if (!cam.resume || viewRef.current !== 'free' || !mapRef.current) return
+      if (!cam.resume || viewRef.current !== 'free' || !mapRef.current || hiddenRef.current) return
       if (map.isMoving() || performance.now() - cam.userAt < 5000) { resumeTimer = window.setTimeout(resume, 800); return }
       cam.resume = false
       cam.blend0 = performance.now()
@@ -415,7 +419,6 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       if (!HAS_3D[mode] || !(use3dRef.current || followRef.current)) return
       camRef.current.zoomOff = Math.max(-4, Math.min(2.5, map.getZoom() - chaseZoom(mode, chaseRef.current, isSmall(map))))
     })
-    map.on('rotate', () => { const c = compassRef.current; if (c) c.style.rotate = `${-map.getBearing()}deg` })
     // a band of haze over the far distance, laid along the horizon while the map is tilted steeply (gone for the flat views)
     let hazeOn = -1
     const placeHaze = () => {
@@ -546,6 +549,8 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
       // the cinematic opening: the whole route first, then down to the letter
       introTimer = window.setTimeout(() => {
         if (viewRef.current !== 'intro') return
+        // nothing to follow in the quiet last stretch: the whole route stays in view
+        if (hiddenRef.current) { viewRef.current = 'whole'; setView('whole'); return }
         followRef.current = true
         viewRef.current = 'follow'
         setView('follow')
@@ -631,6 +636,16 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     animRef.current = requestAnimationFrame(tick)
   }, [targetKm, apply, journey, letter.transport, pos.legIndex])
 
+  // the courier slips off the map for the last stretch (and the 3D figure with it)
+  useEffect(() => {
+    hiddenRef.current = hidden
+    holderRef.current?.classList.toggle('lj-gone', hidden)
+    if (hidden) apply(shownKm.current, false)
+    kickRef.current()
+    if (hidden && followRef.current) go('whole')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hidden, markerEl, apply])
+
   // hide the marching dashes once delivered
   useEffect(() => {
     const map = mapRef.current
@@ -683,8 +698,34 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
     else if (info.medium === 'air' && near.km > 120) whereabouts = t('journey.waybill.inAir', { km, place })
     else whereabouts = t('journey.waybill.nearCityKm', { km, place })
   }
-  const cd = splitCountdown(letter.arrivesAt - nowMs)
-  const pct = Math.round(pos.progress * 1000) / 10
+  const isSender = !!viewerId && viewerId === letter.fromId
+  // the travel log: handed to the post, each change of carrier, today, and the next stop
+  const day = (ms: number) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(ms)
+  const log: { key: string; head: string; text: string; cls?: string }[] = []
+  {
+    let at = letter.sentAt, startKm = 0
+    journey.legs.forEach((g, i) => {
+      // a change of carrier in the quiet last stretch stays unknown until the letter is in
+      const seen = arrived || (at <= nowMs && startKm <= st.km)
+      if (i === 0) log.push({ key: 'post', head: `${day(letter.sentAt)} · ${from.place.name}`, text: t('journey.log.handed') })
+      if (seen) log.push({ key: 'leg' + i, head: i === 0 ? '' : `${day(at)} · ${g.from.name}`, text: t(`journey.log.board.${g.mode}`) })
+      at += g.durationMs; startKm += g.distanceKm
+    })
+    // the first carrier joins the handing over, on one line
+    if (log[1]?.head === '') { log[0].text += '. ' + log[1].text; log.splice(1, 1) }
+    if (arrived) log.push({ key: 'end', head: `${day(letter.arrivesAt)} · ${to.place.name}`, text: t('journey.log.arrived', { place: to.place.name }), cls: 'end' })
+    else if (elapsed >= 0) {
+      if (hidden) log.push({ key: 'today', head: `${t('journey.log.today')} · ${t('journey.log.quiet')}`, text: t('journey.log.quietSub', { place: to.place.name }), cls: 'cur' })
+      else {
+        log.push({ key: 'today', head: `${t('journey.log.today')} · ${whereabouts}`, text: t('journey.log.soFar', { km: fmtKm(st.km) }), cls: 'cur' })
+        const nx = journey.legs[legIdx + 1]
+        log.push({
+          key: 'next', head: t('journey.log.next'), cls: 'next',
+          text: nx ? t('journey.log.nextLeg', { place: nx.from.name, how: t(`journey.how.${nx.mode}`), to: nx.to.name }) : to.place.name,
+        })
+      }
+    }
+  }
   const shownMode = journey.legs[Math.min(shown.leg, journey.legs.length - 1)]?.mode ?? letter.transport
   const chosen = TRANSPORTS[letter.transport]
   const notStarted = elapsed < 0
@@ -734,12 +775,10 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
               <span className="lj-cartouche-sub"><CourierSprite mode={letter.transport} motion="still" size={18} /> {t(chosen.nameKey)}</span>
             </div>
 
-            <CompassRose ref={compassRef} />
-
-            {has3d && !failed && (
+            {has3d && !failed && !hidden && !arrived && (
               <div className="lj-camtoggle" role="group" aria-label={t('journey.c3d.view')}>
-                <button type="button" aria-pressed={chase} title={t('journey.c3d.chaseTitle')} onClick={() => pickChase(true)}>{t('journey.c3d.chase')}</button>
-                <button type="button" aria-pressed={!chase} title={t('journey.c3d.aboveTitle')} onClick={() => pickChase(false)}>{t('journey.c3d.above')}</button>
+                <button type="button" aria-pressed={chase} aria-label={t('journey.c3d.chase')} title={t('journey.c3d.chaseTitle')} onClick={() => pickChase(true)}><CamIcon kind="behind" /></button>
+                <button type="button" aria-pressed={!chase} aria-label={t('journey.c3d.above')} title={t('journey.c3d.aboveTitle')} onClick={() => pickChase(false)}><CamIcon kind="above" /></button>
               </div>
             )}
 
@@ -752,7 +791,7 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
 
           <div className="lj-controls" role="group" aria-label={t('journey.map.label')}>
             <button type="button" className={view === 'whole' ? 'is-on' : ''} onClick={() => go('whole')} disabled={failed}><ViewIcon kind="whole" />{t('journey.map.whole')}</button>
-            <button type="button" className={view === 'follow' ? 'is-on' : ''} onClick={() => go('follow')} disabled={failed}><ViewIcon kind="follow" />{t('journey.map.follow')}</button>
+            <button type="button" className={view === 'follow' ? 'is-on' : ''} onClick={() => go('follow')} disabled={failed || hidden}><ViewIcon kind="follow" />{t('journey.map.follow')}</button>
             <button type="button" className={view === 'origin' ? 'is-on' : ''} onClick={() => go('origin')} disabled={failed}><ViewIcon kind="origin" />{t('journey.map.origin')}</button>
             <button type="button" className={view === 'destination' ? 'is-on' : ''} onClick={() => go('destination')} disabled={failed}><ViewIcon kind="destination" />{t('journey.map.destination')}</button>
           </div>
@@ -770,19 +809,11 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
             <div className="lj-wb-wide"><dt>{t('journey.waybill.posted')}</dt><dd><span>{fmtDateTime(letter.sentAt)}</span></dd></div>
           </dl>
 
-          <section className="lj-wb-progress" aria-label={t('journey.waybill.progress')}>
-            <div className="lj-wb-row">
-              <span className="lj-wb-label">{t('journey.waybill.progress')}</span>
-              <span className="lj-wb-value">{t('journey.waybill.of', { done: fmtKm(pos.kmDone), total: fmtKm(journey.totalKm) })}</span>
-            </div>
-            <div className="lj-ruler" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-              <div className="lj-ruler-fill" style={{ width: `${pct}%` }} />
-              <div className="lj-ruler-ticks" />
-              <div className="lj-ruler-pointer" style={{ left: `${pct}%` }} />
-            </div>
-            <div className="lj-ruler-scale" aria-hidden="true">
-              {[0, 0.25, 0.5, 0.75, 1].map(f => <span key={f}>{fmtKm(Math.round(journey.totalKm * f))}</span>)}
-            </div>
+          <section aria-label={t('journey.waybill.log')}>
+            <span className="lj-wb-label">{t('journey.waybill.log')}</span>
+            <ol className="lj-log">
+              {log.map(e => <li key={e.key} className={e.cls}><b>{e.head}</b>{e.text}</li>)}
+            </ol>
           </section>
 
           {arrived ? (
@@ -803,25 +834,33 @@ function FullTracker({ letter, from, to }: JourneyTrackerProps) {
             <>
               <section className="lj-wb-now">
                 <span className="lj-wb-label">{t('journey.waybill.now')}</span>
-                <p className="lj-wb-leg">
-                  <span className="lj-wb-legicon"><CourierSprite mode={mode} motion={notStarted ? 'resting' : 'moving'} size={40} /></span>
-                  {notStarted ? t('journey.waybill.waiting') : leg ? t(`journey.leg.${mode}`, { from: leg.from.name, to: leg.to.name }) : ''}
-                </p>
-                <dl className="lj-wb-facts">
-                  <div><dt>{t('journey.waybill.speed')}</dt><dd>{t('journey.waybill.speedValue', { kmh: (info.kmPerDay / 24).toLocaleString(lang, { maximumFractionDigits: 1 }) })} <small>({t('journey.waybill.speedDay', { km: fmtKm(info.kmPerDay) })})</small></dd></div>
-                  <div><dt>{t('journey.waybill.near')}</dt><dd>{whereabouts}</dd></div>
-                </dl>
+                {hidden ? (
+                  <p className="lj-wb-leg lj-wb-quiet">
+                    <span className="lj-wb-legicon"><ViewIcon kind="follow" /></span>
+                    <span>{t('journey.waybill.quiet')}<small className="lj-wb-note" style={{ display: 'block' }}>{t('journey.waybill.quietSub', { place: to.place.name })}</small></span>
+                  </p>
+                ) : <>
+                  <p className="lj-wb-leg">
+                    <span className="lj-wb-legicon"><CourierSprite mode={mode} motion={notStarted ? 'resting' : 'moving'} size={40} /></span>
+                    {notStarted ? t('journey.waybill.waiting') : leg ? t(`journey.leg.${mode}`, { from: leg.from.name, to: leg.to.name }) : ''}
+                  </p>
+                  <dl className="lj-wb-facts">
+                    <div><dt>{t('journey.waybill.speed')}</dt><dd>{t('journey.waybill.speedValue', { kmh: (info.kmPerDay / 24).toLocaleString(lang, { maximumFractionDigits: 1 }) })} <small>({t('journey.waybill.speedDay', { km: fmtKm(info.kmPerDay) })})</small></dd></div>
+                    <div><dt>{t('journey.waybill.near')}</dt><dd>{whereabouts}</dd></div>
+                  </dl>
+                </>}
               </section>
 
-              <section className="lj-wb-countdown" aria-label={t('journey.waybill.remaining')}>
-                <span className="lj-wb-label">{t('journey.waybill.remaining')}</span>
-                <div className="lj-count" role="timer">
-                  <span><b>{cd.d}</b><i>{t('journey.waybill.d')}</i></span>
-                  <span><b>{String(cd.h).padStart(2, '0')}</b><i>{t('journey.waybill.h')}</i></span>
-                  <span><b>{String(cd.m).padStart(2, '0')}</b><i>{t('journey.waybill.m')}</i></span>
-                  <span><b>{String(cd.s).padStart(2, '0')}</b><i>{t('journey.waybill.s')}</i></span>
-                </div>
-                <p className="lj-wb-eta"><span className="lj-wb-label">{t('journey.waybill.eta')}</span> {fmtDateTime(letter.arrivesAt)}</p>
+              <section className="lj-wb-arrival" aria-label={t('journey.waybill.arrival')}>
+                <span className="lj-wb-label">{t('journey.waybill.arrival')}</span>
+                {isSender ? <>
+                  <span className="lj-wb-when">{t('journey.waybill.around', { date: new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(nominalArrival(letter)) })}</span>
+                  <p className="lj-wb-note">{t('journey.waybill.aroundNote')}</p>
+                </> : (
+                  <span className="lj-wb-unknown"><Hourglass />
+                    <span><span className="lj-wb-when">{t('journey.waybill.whenever')}</span><span className="lj-wb-note" style={{ display: 'block' }}>{t('journey.waybill.wheneverNote')}</span></span>
+                  </span>
+                )}
               </section>
             </>
           )}
@@ -872,30 +911,35 @@ function LetterMarker({ mode, west, resting, night }: { mode: TransportId; west:
   )
 }
 
+/** The four views as little route symbols, in wax: the whole route, the letter, its start, its end. */
 function ViewIcon({ kind }: { kind: 'whole' | 'follow' | 'origin' | 'destination' }) {
-  const d = kind === 'whole' ? 'M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20'
-    : kind === 'follow' ? 'M4 12 20 5l-4 15-5-6zm7 2 9-9'
-    : kind === 'origin' ? 'M3 20h18M5 20V9l7-5 7 5v11M9.5 20v-4h5v4'
-    : 'M6 21V4m0 0h11l-2.5 4L17 12H6'
-  return <svg className="lj-view-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
+  const dash = { strokeDasharray: '2 2.6' }
+  return (
+    <svg className="lj-view-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {kind === 'whole' && <><path d="M5.5 16.5C9 8 15 18 18.5 8.5" style={dash} /><circle cx="4.5" cy="17.5" r="2" fill="currentColor" stroke="none" /><circle cx="19.5" cy="7" r="2.4" /></>}
+      {kind === 'follow' && <><rect x="3" y="6" width="18" height="12.5" rx="1" /><path d="M3.5 6.8 12 13l8.5-6.2" /><circle cx="12" cy="13.3" r="2.6" fill="currentColor" stroke="none" /></>}
+      {kind === 'origin' && <><circle cx="6" cy="12" r="3.2" fill="currentColor" stroke="none" /><path d="M10.5 12H21" style={dash} /></>}
+      {kind === 'destination' && <><path d="M3 12h10.5" style={dash} /><circle cx="18" cy="12" r="3.4" /><circle cx="18" cy="12" r="1.1" fill="currentColor" stroke="none" /></>}
+    </svg>
+  )
 }
 
-function CompassRose({ ref }: { ref?: Ref<SVGSVGElement> }) {
-  const pts = (r1: number, r2: number, n: number, off = 0) =>
-    Array.from({ length: n }, (_, i) => {
-      const a = ((i * 360) / n + off) * (Math.PI / 180)
-      const b = a + Math.PI / n, c = a - Math.PI / n
-      return `M0 0L${(Math.sin(c) * r2).toFixed(2)} ${(-Math.cos(c) * r2).toFixed(2)}L${(Math.sin(a) * r1).toFixed(2)} ${(-Math.cos(a) * r1).toFixed(2)}Z M0 0L${(Math.sin(b) * r2).toFixed(2)} ${(-Math.cos(b) * r2).toFixed(2)}L${(Math.sin(a) * r1).toFixed(2)} ${(-Math.cos(a) * r1).toFixed(2)}Z`
-    })
-  const main = pts(34, 7, 4), minor = pts(22, 6, 4, 45)
+/** Behind (a road running away in perspective) and above (a grid seen from overhead). */
+function CamIcon({ kind }: { kind: 'behind' | 'above' }) {
   return (
-    <svg ref={ref} className="lj-compass" viewBox="-50 -50 100 100" aria-hidden="true">
-      <circle r="38" className="ring" /><circle r="30" className="ring thin" />
-      {Array.from({ length: 32 }, (_, i) => <path key={i} className="tickmark" d="M0 -38V-35" transform={`rotate(${i * 11.25})`} />)}
-      {minor.map((d, i) => <g key={'m' + i}><path d={d.split(' M')[0]} className="dark" /><path d={'M' + d.split(' M')[1]} className="light" /></g>)}
-      {main.map((d, i) => <g key={i}><path d={d.split(' M')[0]} className="light" /><path d={'M' + d.split(' M')[1]} className="dark" /></g>)}
-      <circle r="2.2" className="hub" />
-      <text y="-40.5" textAnchor="middle">N</text>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+      {kind === 'behind'
+        ? <><path d="M3 19 8.5 9h7L21 19z" /><path d="M5.8 14h12.4M12 9v10" /><circle cx="12" cy="6" r="1.6" fill="currentColor" stroke="none" /></>
+        : <><rect x="4" y="4" width="16" height="16" rx="1" /><path d="M4 12h16M12 4v16" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /></>}
+    </svg>
+  )
+}
+
+function Hourglass() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9" />
+      <path d="M9.5 18.5 12 16l2.5 2.5z" fill="currentColor" />
     </svg>
   )
 }

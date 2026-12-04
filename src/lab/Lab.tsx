@@ -163,7 +163,7 @@ function JourneyLab({ me, friend, from, to, setFrom, setTo, design }: {
           </div>
         </section>
 
-        <div className="tracker-wrap"><JourneyTracker letter={letter} from={planned.from} to={planned.to} /></div>
+        <div className="tracker-wrap"><JourneyTracker letter={letter} from={planned.from} to={planned.to} viewerId={planned.from.id} /></div>
 
         <section className="sheet">
           <h2>3. Mailbox card and arrival</h2>

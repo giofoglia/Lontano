@@ -5,8 +5,8 @@ import { useNow } from '../lib/clock'
 import { useStore, signIn, signOut, bootstrap, checkInvite, acceptInvite, sendLetter, markOpened, ensureContent, updateProfile, createInvite, loadInvites, inviteLink } from '../lib/store'
 import type { StoredLetter } from '../lib/store'
 import { go } from '../lib/router'
-import { fmtDate, fmtDateShort, fmtDuration, fmtKm } from '../lib/format'
-import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, haversineKm, TRANSPORTS } from '../journey'
+import { fmtDate, fmtDateShort, fmtDay, fmtDuration, fmtKm } from '../lib/format'
+import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, haversineKm, courierState, nominalArrival, TRANSPORTS } from '../journey'
 import { LetterComposer, LetterView, Envelope } from '../composer'
 import { IconMail, IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
 
@@ -197,8 +197,9 @@ function LetterCard({ letter: l, meId, from, to, n }: { letter: StoredLetter; me
     ? mine ? t('app.box.deliveredOn', { d: fmtDateShort(l.arrivesAt) }) + ', ' + (opened ? t('app.box.read') : t('app.box.unread')).toLowerCase()
       : opened ? t('app.box.arrivedOn', { d: fmtDateShort(l.arrivesAt) }) + ', ' + t('app.box.read').toLowerCase()
       : t('app.box.arrivedShort', { d: fmtDateShort(l.arrivesAt) }) + ', ' + t('app.box.stillSealed')
-    : t('app.box.arrivesIn', { d: fmtDuration(l.arrivesAt - n) })
-  const progress = Math.max(0, Math.min(1, (n - l.sentAt) / Math.max(1, l.arrivesAt - l.sentAt)))
+    : mine ? t('app.box.expected', { d: fmtDateShort(nominalArrival(l)) }) : t('app.box.onWay')
+  // how far the courier has come (it goes quiet in the last stretch, and only the post knows when it turns up)
+  const cs = courierState(l, n)
   const modes = [...new Set(l.journey.legs.map(g => g.mode))].map(m => t(TRANSPORTS[m].nameKey).toLowerCase())
   return (
     <li>
@@ -212,7 +213,7 @@ function LetterCard({ letter: l, meId, from, to, n }: { letter: StoredLetter; me
         </div>
         {!arrived && <div className="card-journey">
           <div className="card-map"><JourneyTracker letter={l} from={from} to={to} compact /></div>
-          <p className="leg"><span>{t('app.box.by', { t: modes.join(', ') })}</span><strong>{Math.round(progress * 100)}%</strong></p>
+          <p className="leg"><span>{t('app.box.by', { t: modes.join(', ') })}</span><strong>{cs.hidden ? t('app.box.nearly') : Math.round(cs.fraction * 100) + '%'}</strong></p>
         </div>}
       </a>
     </li>
@@ -234,12 +235,12 @@ export function LetterScreen({ id }: { id: string }) {
   const canRead = (mine || !!l.openedAt) && l.hasContent
   const postmark = [
     t('app.letter.pm.posted', { d: fmtDateShort(l.sentAt), place: from.place.name }),
-    arrived ? t('app.letter.pm.arrived', { d: fmtDateShort(l.arrivesAt) }) : t('app.letter.pm.arrives', { d: fmtDuration(l.arrivesAt - n) }),
+    arrived ? t('app.letter.pm.arrived', { d: fmtDateShort(l.arrivesAt) }) : mine ? t('app.letter.pm.expected', { d: fmtDateShort(nominalArrival(l)) }) : t('app.letter.pm.onWay'),
     l.openedAt ? t('app.letter.pm.opened', { d: fmtDateShort(l.openedAt) }) : '',
   ].filter(Boolean).join(' · ')
   const journey = <>
-    <div className="mapcard"><div className="tracker-wrap"><JourneyTracker letter={l} from={from} to={to} /></div></div>
-    <Legs letter={l} from={from} to={to} n={n} />
+    <div className="mapcard"><div className="tracker-wrap"><JourneyTracker letter={l} from={from} to={to} viewerId={me.id} /></div></div>
+    <Legs letter={l} from={from} to={to} n={n} mine={mine} />
   </>
   const reading = arrived && canRead
   return (
@@ -288,25 +289,27 @@ export function LetterScreen({ id }: { id: string }) {
 }
 
 /** The legs of a journey as a timeline: handed to the post, each carrier, the arrival. */
-function Legs({ letter: l, from, to, n }: { letter: StoredLetter; from: User; to: User; n: number }) {
+function Legs({ letter: l, from, to, n, mine }: { letter: StoredLetter; from: User; to: User; n: number; mine: boolean }) {
   const t = useT()
-  const total = Math.max(1, l.journey.totalMs)
-  const frac = Math.max(0, Math.min(1, (n - l.sentAt) / Math.max(1, l.arrivesAt - l.sentAt)))
+  const total = Math.max(1e-9, l.journey.totalKm)
+  // by distance, as far as the courier can be seen: the last stretch stays under way until the letter is in
+  const cs = courierState(l, n)
+  const frac = cs.arrived ? 1 : Math.min(cs.fraction, 0.999999)
   let acc = 0
   const rows = l.journey.legs.map(g => {
-    const start = acc / total; acc += g.durationMs; const end = acc / total
+    const start = acc / total; acc += g.distanceKm; const end = acc / total
     const state = frac >= end ? 'done' : frac >= start ? 'now' : 'next'
     const Icon = TRANSPORTS[g.mode].icon
     return { key: start + ':' + g.mode, state, icon: <Icon size={17} />, title: t(TRANSPORTS[g.mode].nameKey) + ' · ' + g.to.name, sub: t('app.letter.about', { km: fmtKm(g.distanceKm), d: fmtDuration(g.durationMs) }) }
   })
-  const arrived = frac >= 1
+  const arrived = cs.arrived
   const label = (s: string) => s === 'done' ? t('app.letter.done') : s === 'now' ? t('app.letter.now') : t('app.letter.next')
   return (
     <section className="legs" aria-label={t('app.letter.legs')}>
       <h4>{t('app.letter.legs')} · {fmtKm(l.journey.totalKm)}</h4>
       <div className="leg is-done"><i><IconHome /></i><div><b>{from.place.name}</b><small>{t('app.letter.handed', { d: fmtDateShort(l.sentAt) })}</small></div><em>{t('app.letter.done')}</em></div>
       {rows.map(r => <div key={r.key} className={'leg is-' + r.state}><i>{r.icon}</i><div><b>{r.title}</b><small>{r.sub}</small></div><em>{label(r.state)}</em></div>)}
-      <div className={'leg' + (arrived ? ' is-done' : '')}><i><IconFlag /></i><div><b>{to.place.name}</b><small>{arrived ? t('app.letter.arrivedLeg', { d: fmtDateShort(l.arrivesAt) }) : t('app.letter.expected', { d: fmtDateShort(l.arrivesAt) })}</small></div><em>{arrived ? t('app.letter.done') : ''}</em></div>
+      <div className={'leg' + (arrived ? ' is-done' : '')}><i><IconFlag /></i><div><b>{to.place.name}</b><small>{arrived ? t('app.letter.arrivedLeg', { d: fmtDateShort(l.arrivesAt) }) : mine ? t('app.letter.around', { d: fmtDateShort(nominalArrival(l)) }) : t('app.letter.whenPost')}</small></div><em>{arrived ? t('app.letter.done') : ''}</em></div>
     </section>
   )
 }
@@ -370,7 +373,7 @@ export function Write({ toId }: { toId?: string }) {
           <div className="posted-env"><Envelope design={sent.design} from={me} to={to} sealed size="md" postmark={{ place: me.place.name, date: sent.sentAt }} /></div>
           <h2>{t('app.write.sentTitle')}</h2>
           <p>{t('app.write.sentLead2', { name: to.name, place: to.place.name, km: fmtKm(sent.journey.totalKm), legs })}</p>
-          <div className="posted-when"><small>{t('app.write.expected')}</small><b>{fmtDate(sent.arrivesAt)}</b>{sent.arrivesAt > n && <small>{t('app.write.fromNow', { d: fmtDuration(sent.arrivesAt - n) })}</small>}</div>
+          <div className="posted-when"><small>{t('app.write.expected')}</small><b>{t('app.write.around', { d: fmtDay(nominalArrival(sent)) })}</b><small>{t('app.write.note')}</small></div>
           <div className="posted-btns">
             <button className="btn primary" onClick={() => go('letter/' + sent.id)}><IconMap />{t('app.write.track')}</button>
             <a className="btn" href="#/">{t('app.write.toBox')}</a>

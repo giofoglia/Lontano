@@ -3,7 +3,7 @@ import './strings'
 
 export { TRANSPORTS, TRANSPORT_ORDER, SPEED_KM_PER_DAY, type TransportInfo } from './transports'
 export { planJourney, estimateJourney, isTransportAvailable, preloadRouting, legSource, type LegSource } from './routing'
-export { positionAt, type JourneyPosition } from './position'
+export { positionAt, courierState, nominalArrival, type JourneyPosition, type CourierState } from './position'
 export { JourneyTracker, type JourneyTrackerProps } from './JourneyTracker'
 export { TransportPicker, type TransportPickerProps } from './TransportPicker'
 export { PlacePicker, type PlacePickerProps } from './PlacePicker'

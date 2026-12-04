@@ -19,3 +19,7 @@ export function fmtDuration(ms: number) {
   return t('app.dur.min', { n: Math.max(1, m) })
 }
 export const fmtKm = (km: number) => new Intl.NumberFormat(loc(), { maximumFractionDigits: 0 }).format(km) + ' km'
+/** "Saturday 12 December" */
+export function fmtDay(ms: number) {
+  return new Intl.DateTimeFormat(loc(), { weekday: 'long', day: 'numeric', month: 'long' }).format(ms)
+}

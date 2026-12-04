@@ -103,3 +103,38 @@ export function travelledCoords(journey: Journey, km: number): LonLat[][] {
   }
   return out
 }
+
+// ── the post is not a timetable ────────────────────────────────────────────
+// The courier keeps its carrier's usual pace; the server adds a hidden delay on top.
+// In the last stretch it slips off the map (the local post has it) until the letter turns up.
+
+/** How far before the destination the courier disappears: 100 km, less on short routes. */
+export function quietKm(journey: Journey): number {
+  return Math.min(100, journey.totalKm * 0.25)
+}
+
+/** The sender's estimate: the carriers' usual times, without the post's whims. */
+export function nominalArrival(letter: { sentAt: number; journey: Journey }): number {
+  return letter.sentAt + letter.journey.totalMs
+}
+
+export interface CourierState {
+  arrived: boolean
+  /** the courier has gone quiet near the destination */
+  hidden: boolean
+  /** the distance to draw the courier (and the inked route) at */
+  km: number
+  /** km / totalKm */
+  fraction: number
+}
+
+export function courierState(letter: { sentAt: number; arrivesAt: number; journey: Journey }, nowMs: number): CourierState {
+  const j = letter.journey
+  const arrived = nowMs >= letter.arrivesAt
+  if (arrived) return { arrived, hidden: false, km: j.totalKm, fraction: 1 }
+  const last = Math.max(0, j.totalKm - quietKm(j))
+  const real = kmAt(j, nowMs - letter.sentAt)
+  const hidden = real >= last && j.totalKm > 0
+  const km = Math.min(real, last)
+  return { arrived, hidden, km, fraction: j.totalKm > 0 ? km / j.totalKm : 1 }
+}
