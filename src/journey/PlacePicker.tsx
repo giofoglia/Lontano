@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import './journey.css'
 import './strings'
 import type { Place } from '../types'
@@ -84,9 +84,30 @@ export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) 
 
   const showList = open && text.trim().length > 0
   const unchosen = !open && text.trim().length > 0 && text !== labelOf(value)
+
+  // The list must fit in what can be seen (above the phone's keyboard too): hanging below the screen made the page grow,
+  // so the browser scrolled or a scrollbar appeared and everything jumped. Where there is no room below, it opens upward.
+  const field = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<{ up: boolean; max: number }>({ up: false, max: 290 })
+  useLayoutEffect(() => {
+    if (!showList) return
+    const measure = () => {
+      const r = field.current?.getBoundingClientRect(); if (!r) return
+      const vv = window.visualViewport
+      const top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+      const below = bottom - r.bottom - 10, above = r.top - top - 10
+      const up = below < 170 && above > below
+      const max = Math.max(110, Math.min(290, up ? above : below))
+      setFit(f => (f.up === up && f.max === max ? f : { up, max }))
+    }
+    measure()
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', measure); vv?.addEventListener('scroll', measure); window.addEventListener('resize', measure)
+    return () => { vv?.removeEventListener('resize', measure); vv?.removeEventListener('scroll', measure); window.removeEventListener('resize', measure) }
+  }, [showList])
   return (
     <div className="lj-place" ref={root}>
-      <div className="lj-place-field">
+      <div className="lj-place-field" ref={field}>
         <svg className="lj-place-pin" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 .8a5 5 0 0 0-5 5c0 3.600 5 9.400 5 9.400s5-5.800 5-9.400a5 5 0 0 0-5-5zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" /></svg>
         <input
           ref={input} type="text" role="combobox" autoComplete="off" spellCheck={false}
@@ -107,7 +128,7 @@ export function PlacePicker({ value, onChange, placeholder }: PlacePickerProps) 
       </div>
       {unchosen && <p className="lj-place-hint" role="status">{t('journey.place.pick')}</p>}
       {showList && (
-        <ul className="lj-place-list" role="listbox" id={id + '-list'}>
+        <ul className={'lj-place-list' + (fit.up ? ' is-up' : '')} style={{ maxHeight: fit.max }} role="listbox" id={id + '-list'}>
           {hits.map((h, i) => (
             <li key={`${h.place.name}|${h.place.lon}|${h.place.lat}`} id={`${id}-o${i}`} role="option" aria-selected={i === active}
               onPointerEnter={() => setActive(i)} onPointerDown={e => e.preventDefault()} onClick={() => choose(h)}>

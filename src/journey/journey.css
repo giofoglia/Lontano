@@ -303,6 +303,7 @@
   .tariff-eta b { font-size: 1.25rem; }
 }
 @container (min-width: 620px) and (max-width: 860px) { .tariff-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lj-place { position: relative; }
 .lj-place-field { position: relative; display: flex; }
 .lj-place input { width: 100%; font: inherit; font-size: 18px; color: inherit; padding: 8px 34px 6px 28px; background: transparent; border: 0; border-bottom: 1.5px solid var(--lj-ink); border-radius: 0; min-height: 42px; }
 .lj-place input::placeholder { color: var(--lj-ink-soft); font-style: italic; opacity: .8; }
@@ -317,6 +318,7 @@
 .lj-place-list li[aria-selected='true'] { background: rgba(140,31,31,.1); box-shadow: inset 3px 0 0 var(--lj-wax); }
 .lj-place-name { font-family: var(--lj-title); font-size: 18px; }
 .lj-place-detail { font-style: italic; color: var(--lj-ink-soft); font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lj-place-list.is-up { top: auto; bottom: calc(100% + 3px); box-shadow: 0 -8px 22px rgba(46,33,24,.3); }
 .lj-place-hint { margin: 5px 0 0; font-size: 14px; font-style: italic; color: var(--wax, #8c1f1f); }
 .lj-place-note { padding: 7px 12px; font-style: italic; color: var(--lj-ink-soft); font-size: 15px; cursor: default !important; }
 
