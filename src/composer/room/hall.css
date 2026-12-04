@@ -1,0 +1,62 @@
+/* ===================== the writing desk in the post office hall palette ===================== */
+/* The candlelit room stays; around it, the same counters as the rest of the app:
+   a green header with a brass rule, a green bar for Back and Next, wax red for the way forward. */
+
+/* ---------- header: the slim green counter ---------- */
+.rm-root .lc-head {
+  max-width: none; margin: 0; position: relative; z-index: 3; align-items: center;
+  padding: .7rem clamp(.9rem, 3vw, 2rem) .85rem; background: var(--green); color: var(--on-green);
+  box-shadow: 0 6px 18px rgba(0,0,0,.45);
+}
+.rm-root .lc-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: linear-gradient(90deg, transparent, var(--brass-light) 20%, var(--brass) 50%, var(--brass-light) 80%, transparent); }
+.rm-root .lc-head-title h2 { color: #fff; text-shadow: none; font-size: clamp(1.25rem, 3.4vw, 1.6rem); }
+.rm-root .lc-head-title p { text-shadow: none; margin-top: .25rem; font-family: var(--font-type); font-style: normal; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--on-green-soft); }
+.rm-root .lc-cancel.lc-btn.is-ghost { min-height: 38px; padding: .35rem .8rem; background: transparent; color: var(--on-green); border-color: rgba(227,194,114,.55); font-size: .7rem; }
+.rm-root .lc-cancel.lc-btn.is-ghost:hover { background: rgba(255,255,255,.07); color: #fff; }
+
+/* ---------- the bar of Back and Next ---------- */
+.rm-root .lc-foot {
+  --ink: var(--on-green); --ink-soft: var(--on-green-soft); --line: rgba(227,194,114,.5); --wax: #8c1f1f; --wax-dark: #6a1414;
+  background: var(--green); -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 0; box-shadow: 0 -8px 22px rgba(0,0,0,.45);
+}
+.rm-root .lc-foot::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--brass-light) 20%, var(--brass) 50%, var(--brass-light) 80%, transparent); }
+.rm-root .lc-foot .lc-btn.is-ghost { background: transparent; color: var(--on-green); border-color: rgba(227,194,114,.55); }
+.rm-root .lc-foot .lc-btn.is-ghost:hover { background: rgba(255,255,255,.07); }
+.rm-root .lc-btn.is-primary { background: var(--wax); border-color: var(--wax-dark); color: #f8ecd6; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.35); }
+.rm-root .lc-btn.is-primary:hover:not(:disabled) { background: #9c2a2a; filter: none; }
+.rm-root .lc-where { color: var(--on-green-soft); }
+.rm-root .lc-where b { color: #fff; }
+.rm-root .lc-dots { gap: 7px; }
+.rm-root .lc-dots i { width: 9px; height: 9px; background: transparent; box-shadow: inset 0 0 0 1.5px rgba(227,194,114,.55); }
+.rm-root .lc-dots i.is-done { background: var(--brass-light); box-shadow: none; }
+.rm-root .lc-dots i.is-now { background: #e05a50; box-shadow: 0 0 0 3px rgba(224,90,80,.28); transform: none; }
+
+/* ---------- the card of choices: a cream counter sheet ---------- */
+.rm-root .lc-panel {
+  --ink: #1e2a22; --ink-soft: #66705f; --line: #cdbf9f; --paper-light: #fffaf0; --paper-dark: #e8dec4; --navy: #1f3d31; --wax: #8c1f1f;
+  color: var(--ink); background: #f7f0de; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid #b8a984;
+  box-shadow: inset 0 0 0 5px #f7f0de, inset 0 0 0 6px rgba(191,167,124,.6), 0 12px 32px rgba(0,0,0,.6);
+  padding: 1rem 1.05rem 1.1rem;
+}
+.rm-root .lc-panel .lc-swatch:hover:not(:disabled) { background: rgba(30,42,34,.04); }
+.rm-root .lc-panel .lc-swatch.is-selected { background: #fffaf0; border-color: var(--wax); box-shadow: 0 0 0 1.5px var(--wax), 0 2px 6px rgba(30,42,34,.18); }
+.rm-root .lc-panel .lc-btn.is-quiet, .rm-root .lc-panel .lc-more:not(.is-open) { background: transparent; color: var(--ink); border: 1px solid var(--green); box-shadow: none; }
+.rm-root .lc-panel .lc-btn.is-quiet:hover, .rm-root .lc-panel .lc-more:not(.is-open):hover { background: rgba(31,61,49,.06); }
+.rm-root .lc-panel .lc-fontcard { background: #fffaf0; border-color: var(--line); }
+.rm-root .lc-panel .lc-iconbtn { background: #fffaf0; color: var(--wax); border-color: var(--line); }
+.rm-root .lc-panel input[type='range'] { accent-color: var(--green); }
+.rm-root .lc-panel .lc-drawer-body { background: rgba(223,211,180,.35); }
+.rm-root .lc-panel .lc-seg { background: var(--paper-dark); border-color: var(--line); box-shadow: inset 0 1px 2px rgba(30,42,34,.15); }
+.rm-root .lc-panel .lc-seg button { color: var(--ink); }
+.rm-root .lc-panel .lc-seg button[aria-pressed='true'] { background: var(--green); color: var(--on-green); }
+
+/* the question set like a counter sign, under a double brass rule */
+.rm-root .lc-panel-head { padding-bottom: .35rem; margin-bottom: .45rem; border-bottom: 3px double var(--brass); }
+.rm-root .lc-panel-lead { font-size: .95rem; }
+
+/* the bar sits at the foot of the screen even when a step is short */
+.rm-root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.rm-root > .lc-desk { flex: 1 0 auto; width: 100%; }

@@ -8,6 +8,7 @@ import { deskCanvases } from '../desk/textures'
 import type { Rect, RoomScene } from './scene'
 import './strings'
 import './room.css'
+import './hall.css'
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
