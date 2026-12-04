@@ -109,6 +109,7 @@ const Icon = {
   type: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 18 L9 6 h1.4 L15.4 18 M6 14 h7.4 M17 18 v-7 M17 13 c1-2.6 5-2.4 5 .6 V18 M22 15 c-3-.6-5.2 0-5.2 1.6 c0 2 4 2 5.2-.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>,
   pen: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 21 l2.2-6.4 L16.6 3.2 a2 2 0 0 1 2.8 0 l1.4 1.4 a2 2 0 0 1 0 2.8 L9.4 18.8 Z M14.6 5.2 l4.2 4.2 M3 21 l4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>,
   clear: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7 h14 M9.5 7 V4.5 h5 V7 M7 7 l1 13 h8 l1 -13 M10.5 10.5 v6 M13.5 10.5 v6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>,
+  plus: <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5 v14 M5 12 h14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>,
   check: <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 8.5 l3 3 l7 -7.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>,
 }
 
@@ -469,20 +470,7 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
         </label>
       </>
     ),
-    write: (
-      <>
-        <p className="lc-count">{wordCount}</p>
-        <div className="lc-optional">
-          <h4 className="lc-family-title">{t('composer.flow.handwriting')} <span className="lc-opt">{t('composer.flow.optional')}</span></h4>
-          <p className="lc-hint">{t('composer.flow.handwriting.help')}</p>
-          <div className="lc-seg" role="group" aria-label={t('composer.mode')}>
-            <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
-            <button type="button" aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>{Icon.pen}<span>{t('composer.mode.draw')}</span></button>
-          </div>
-          {!drawing && cleanButton}
-        </div>
-      </>
-    ),
+    write: <p className="lc-count">{wordCount}</p>,
     enclose: (
       <>
         <input ref={fileRef} type="file" accept="image/*" className="lc-visually-hidden" onChange={onFile} tabIndex={-1} aria-hidden="true" />
@@ -576,11 +564,13 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
   const change = step >= 1 && step <= STEPS.indexOf('enclose') && id !== 'write' ? { to: 'paper' as StepId, key: 'composer.flow.change.paper' }
     : step > STEPS.indexOf('enclose') ? { to: 'write' as StepId, key: 'composer.flow.change.letter' } : null
   const under = (
-    <div className="lc-desk-under">
+    <div className={'lc-desk-under' + (id === 'write' ? ' lc-sheetfoot' : '')}>
       {id === 'write'
-        ? <button type="button" className="lc-link is-light" onClick={() => setExtraH(h => h + PAGE_STEP)}>{t('composer.write.morePaper')}</button>
+        ? <span className="lc-sheetfoot-count">{wordCount}</span>
         : change ? <button type="button" className="lc-link is-light" onClick={() => go(STEPS.indexOf(change.to))}>{t(change.key)}</button> : <span />}
       <span className="lc-saved" aria-live="polite">{saved ? t('composer.saved') : ''}</span>
+      {id === 'write' && !drawing && cleanButton}
+      {id === 'write' && <button type="button" className="lc-sheetfoot-add" onClick={() => setExtraH(h => h + PAGE_STEP)}>{Icon.plus}<span>{t('composer.write.morePaper')}</span></button>}
     </div>
   )
 
@@ -594,12 +584,17 @@ function Composer({ sender, recipient, initial, onDone, onCancel, draft }: Lette
             canUndo={drawState.canUndo} canRedo={drawState.canRedo} empty={drawState.empty}
             onUndo={() => drawRef.current?.undo()} onRedo={() => drawRef.current?.redo()} onClear={() => drawRef.current?.clear()} />
           {cleanButton}
-          <button type="button" className="lc-btn is-quiet lc-tray-done" onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
         </div>
       )}
       {drawing && <p className="lc-desk-note">{t('composer.draw.hint')}</p>}
       <div className="dk-pad">
         <div className="lc-desk-sheet">
+          {id === 'write' && (
+            <div className="lc-tabs" role="group" aria-label={t('composer.mode')}>
+              <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')}>{Icon.type}<span>{t('composer.mode.type')}</span></button>
+              <button type="button" aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>{Icon.pen}<span>{t('composer.mode.draw')}</span></button>
+            </div>
+          )}
           <DeskSheet sample={(id === 'paper' || id === 'hand' || id === 'ink') && !design.text.trim()} design={design} update={update} drawing={drawing} tool={tool} size={pen.size} extraH={extraH} drawRef={drawRef} onDrawState={setDrawState} recipient={recipient} />
         </div>
         {atts.length > 0 && (id === 'enclose' || id === 'write') && (

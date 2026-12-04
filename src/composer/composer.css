@@ -372,3 +372,37 @@ textarea.lc-ink-input::placeholder { color: currentColor; opacity: .38; }
 /* Clean the paper: one tap wipes every pen stroke */
 .lc-clean { min-height: 40px; padding: .35rem .8rem; gap: .35rem; font-size: .74rem; }
 .lc-optional .lc-clean { margin-top: .6rem; grid-column: 1 / -1; justify-self: start; }
+
+/* ---------- Write: the sheet comes first; Type and Pen are index tabs on its edge, the count a strip at its foot ---------- */
+.lc-composer[data-step='write'] .lc-panel { position: absolute !important; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lc-composer[data-step='write'] .lc-desk { grid-template-columns: minmax(0, 1fr); }
+.lc-tabs { position: absolute; z-index: 5; display: grid; gap: 6px; left: 100%; top: 40px; }
+.lc-tabs button { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 8px 14px 8px 10px; cursor: pointer;
+  font: 500 .72rem/1 var(--font-type); letter-spacing: .1em; text-transform: uppercase; color: #3b3628;
+  background: #e2d5b6; border: 1px solid #b8a984; border-left: 0; border-radius: 0 6px 6px 0; box-shadow: 3px 3px 8px rgba(0,0,0,.4);
+  transition: padding .15s, background .15s; }
+.lc-tabs button[aria-pressed='true'] { background: #f7f0de; color: #8c1f1f; padding-left: 16px; }
+.lc-tabs button:hover:not([aria-pressed='true']) { background: #ebe0c5; }
+.lc-tabs button:focus-visible { outline: 2px solid #e3c272; outline-offset: 2px; }
+.lc-sheetfoot { margin-top: 0; padding: 8px 12px; background: rgba(18,12,8,.72); border-radius: 0 0 4px 4px; color: #ecd9b1; }
+.lc-sheetfoot-count { font: .72rem var(--font-type); letter-spacing: .08em; text-transform: uppercase; }
+.lc-sheetfoot .lc-saved { margin-right: auto; }
+.lc-sheetfoot-add { display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; background: none; border: 0; cursor: pointer;
+  font: italic .95rem var(--font-body); color: #e3c272; }
+.lc-sheetfoot-add:hover span { text-decoration: underline; }
+.lc-sheetfoot .lc-clean { min-height: 32px; padding: 4px 10px; font-size: .68rem; }
+@media (min-width: 900px) {
+  .lc-composer[data-step='write'] .lc-desk-main { padding-left: 0; padding-right: 7rem; }
+  .lc-composer[data-step='write'] .lc-desk-sheet, .lc-composer[data-step='write'] .lc-desk-under,
+  .lc-composer[data-step='write'] .lc-desk-note, .lc-composer[data-step='write'] .lc-desk-atts, .lc-composer[data-step='write'] .lc-encl { max-width: 660px; margin-left: auto; margin-right: auto; }
+}
+@media (max-width: 899px) {
+  .lc-tabs { left: 10px; top: auto; bottom: 100%; display: flex; }
+  .lc-tabs button { border: 1px solid #b8a984; border-bottom: 0; border-radius: 6px 6px 0 0; box-shadow: 0 -2px 6px rgba(0,0,0,.3); padding: 8px 12px; }
+  .lc-tabs button[aria-pressed='true'] { padding: 10px 14px 8px; }
+  .lc-composer[data-step='write'] .lc-desk-sheet { margin-top: 44px; }
+}
+@media (max-width: 899px) {
+  .lc-sheetfoot { flex-wrap: nowrap; margin-left: 12px; margin-right: 12px; }
+  .lc-sheetfoot .lc-saved { font-size: 0; }
+}
