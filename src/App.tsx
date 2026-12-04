@@ -4,7 +4,7 @@ import { useT } from './lib/i18n'
 import { useStore } from './lib/store'
 import { useRoute } from './lib/router'
 import { useNow } from './lib/clock'
-import { AuthScreen, Mailbox, LetterScreen, Write, Friends, Office, Stamp } from './app/screens'
+import { AuthScreen, Mailbox, LetterScreen, FriendBox, Write, Friends, Office, Stamp } from './app/screens'
 import { IconMail, IconFriends, IconOffice, IconQuill } from './app/icons'
 
 const Lab = lazy(() => import('./lab/Lab'))
@@ -20,7 +20,7 @@ export default function App() {
   const [r, arg] = route
   const composing = r === 'write' && !!arg
   const nav = [['', 'mailbox', IconMail], ['friends', 'friends', IconFriends], ['office', 'office', IconOffice]] as const
-  const current = r === 'letter' ? '' : (r ?? '')
+  const current = r === 'letter' || r === 'box' ? '' : (r ?? '')
   const links = nav.map(([path, key, Icon]) => (
     <a key={key} href={'#/' + path} className={current === path ? 'on' : ''} aria-current={current === path ? 'page' : undefined}>
       <span className="nav-ic"><Icon />{key === 'mailbox' && unread > 0 && <span className="pill" aria-label={t('app.box.new')}>{unread}</span>}</span>
@@ -42,6 +42,7 @@ export default function App() {
       </header>
       <div className="content">
         {r === 'letter' && arg ? <LetterScreen key={arg} id={arg} />
+          : r === 'box' && arg ? <FriendBox key={arg} id={arg} />
           : r === 'write' ? <Write key={arg ?? 'pick'} toId={arg} />
           : r === 'friends' ? <Friends />
           : r === 'office' ? <Office />

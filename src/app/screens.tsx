@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { LetterDesign, Place, TransportId, User } from '../types'
 import { useT, useLang, setLang } from '../lib/i18n'
 import { useNow } from '../lib/clock'
@@ -10,6 +10,9 @@ import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJour
 import { LetterComposer, LetterView, Envelope } from '../composer'
 import { clearDraft } from '../composer/draft'
 import { IconMail, IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
+
+// three.js stays out of the first download: the rack arrives a moment after the page
+const Rack = lazy(() => import('./rack/Rack'))
 
 const useUsers = () => {
   const s = useStore()
@@ -135,22 +138,27 @@ export function Crest() {
 }
 
 /* ---------- Mailbox ---------- */
-type Tab = 'arrived' | 'incoming' | 'sent'
 export function Mailbox() {
-  const t = useT(); const { letters, me, byId } = useUsers(); const n = useNow(30000)
-  const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('lontano.tab') as Tab) || 'arrived')
-  useEffect(() => { sessionStorage.setItem('lontano.tab', tab) }, [tab])
+  const t = useT(); const { letters, users, me, byId } = useUsers(); const n = useNow(30000)
+  const slots = useMemo(() => {
+    if (!me) return []
+    return users.filter(u => u.id !== me.id).sort((a, b) => a.name.localeCompare(b.name)).map(u => {
+      const theirs = letters.filter(l => l.fromId === u.id && l.toId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
+      return { user: u, letters: theirs, fresh: theirs.filter(l => !l.openedAt).length, coming: letters.filter(l => l.fromId === u.id && l.toId === me.id && l.arrivesAt > n).length }
+    })
+  }, [users, letters, me, n])
   if (!me) return null
-  const arrived = letters.filter(l => l.toId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
-  const incoming = letters.filter(l => l.toId === me.id && l.arrivesAt > n).sort((a, b) => nominalArrival(a) - nominalArrival(b))
-  const sent = letters.filter(l => l.fromId === me.id).sort((a, b) => b.sentAt - a.sentAt)
-  const lists = { arrived, incoming, sent }
+  const arrived = letters.filter(l => l.toId === me.id && l.arrivesAt <= n)
+  const incoming = letters.filter(l => l.toId === me.id && l.arrivesAt > n)
+  const road = letters.filter(l => (l.toId === me.id || l.fromId === me.id) && l.arrivesAt > n).sort((a, b) => nominalArrival(a) - nominalArrival(b))
+  const delivered = letters.filter(l => l.fromId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
   const unread = arrived.filter(l => !l.openedAt).length
   const parts = [
     unread === 1 ? t('app.box.waiting1') : unread > 1 ? t('app.box.waitingN', { n: String(unread) }) : '',
     incoming.length === 1 ? t('app.box.coming1') : incoming.length > 1 ? t('app.box.comingN', { n: String(incoming.length) }) : '',
   ].filter(Boolean)
   const summary = parts.length ? parts.join(', ') + '.' : t('app.box.quiet')
+  const cards = (list: StoredLetter[]) => <ul className="cards">{list.map(l => <LetterCard key={l.id} letter={l} meId={me.id} from={byId.get(l.fromId)} to={byId.get(l.toId)} n={n} />)}</ul>
   return (
     <main className="box">
       <header className="counter">
@@ -158,21 +166,47 @@ export function Mailbox() {
           <StampDeco />
           <h1>{t('app.box.title')}</h1>
           <p className="counter-sub">{summary}</p>
-          <div className="tabs" role="tablist">
-            {(['arrived', 'incoming', 'sent'] as Tab[]).map(k => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                {t('app.box.' + k)}<span className={'count' + (k === 'arrived' && unread > 0 ? ' hot' : '')}>{lists[k].length}</span>
-              </button>))}
-          </div>
         </div>
       </header>
       <div className="box-body">
-        {lists[tab].length === 0
-          ? <div className="empty"><PlainEnvelope /><p>{t('app.box.empty' + tab[0].toUpperCase() + tab.slice(1))}</p><button className="btn primary" onClick={() => go('write')}><IconQuill />{t('app.nav.writeLong')}</button></div>
-          : <ul className="cards">{lists[tab].map(l => <LetterCard key={l.id} letter={l} meId={me.id} from={byId.get(l.fromId)} to={byId.get(l.toId)} n={n} />)}</ul>}
+        <section className="rack"><Suspense fallback={<div className="rk" />}><Rack me={me} slots={slots} /></Suspense></section>
+        {slots.length === 0 && <div className="empty"><p>{t('app.rack.noFriends')}</p><a className="btn" href="#/friends">{t('app.nav.friends')}</a></div>}
+        {road.length > 0 && <section className="box-sec"><h2 className="box-h">{t('app.box.road')}</h2>{cards(road)}</section>}
+        {delivered.length > 0 && <section className="box-sec"><h2 className="box-h">{t('app.box.delivered')}</h2>{cards(delivered)}</section>}
       </div>
     </main>
   )
+}
+
+/* ---------- One friend's pigeonhole: everything between you ---------- */
+export function FriendBox({ id }: { id: string }) {
+  const t = useT(); const { letters, me, byId } = useUsers(); const n = useNow(30000)
+  const u = byId.get(id)
+  if (!me) return null
+  if (!u || u.id === me.id) return <main className="box"><div className="box-body"><div className="empty"><p>{t('app.fbox.missing')}</p><a className="btn" href="#/">{t('app.letter.back')}</a></div></div></main>
+  const between = letters.filter(l => (l.fromId === u.id && l.toId === me.id) || (l.fromId === me.id && l.toId === u.id))
+  const inHole = between.filter(l => l.fromId === u.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
+  const road = between.filter(l => l.arrivesAt > n).sort((a, b) => nominalArrival(a) - nominalArrival(b))
+  const mine = between.filter(l => l.fromId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
+  const km = haversineKm([me.place.lon, me.place.lat], [u.place.lon, u.place.lat])
+  const cards = (list: StoredLetter[]) => <ul className="cards">{list.map(l => <LetterCard key={l.id} letter={l} meId={me.id} from={byId.get(l.fromId)} to={byId.get(l.toId)} n={n} />)}</ul>
+  return (
+    <main className="box">
+      <header className="counter">
+        <div className="counter-in">
+          <a className="counter-back" href="#/"><IconBack />{t('app.letter.back')}</a>
+          <h1>{u.name}</h1>
+          <p className="counter-sub">{u.place.name}{u.place.country ? ', ' + u.place.country : ''} · {fmtKm(km)}. {correspondence(letters, me.id, u, n, t)}</p>
+          <a className="btn primary" href={'#/write/' + u.id}><IconQuill />{t('app.fbox.write', { name: u.name.split(' ')[0] })}</a>
+        </div>
+      </header>
+      <div className="box-body">
+        {between.length === 0 && <div className="empty"><PlainEnvelope /><p>{t('app.fbox.empty')}</p></div>}
+        {inHole.length > 0 && <section className="box-sec"><h2 className="box-h">{t('app.fbox.hole')}</h2>{cards(inHole)}</section>}
+        {road.length > 0 && <section className="box-sec"><h2 className="box-h">{t('app.box.road')}</h2>{cards(road)}</section>}
+        {mine.length > 0 && <section className="box-sec"><h2 className="box-h">{t('app.fbox.yours', { name: u.name.split(' ')[0] })}</h2>{cards(mine)}</section>}
+      </div>
+    </main>)
 }
 
 function StampDeco() {

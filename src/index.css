@@ -74,6 +74,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .counter-sub { margin: 0 0 .9rem; color: var(--on-green-soft); font-style: italic; font-size: .95rem; }
 .counter-deco { position: absolute; right: 2.2rem; top: 1rem; width: 92px; height: 92px; }
 .box-body { max-width: 1180px; margin: 0 auto; padding: 1.4rem 2.2rem 5rem; }
+.counter-in > .btn { margin: 0 0 1.2rem; }
+.counter-in:has(> .counter-deco) { min-height: 126px; }
+.counter-back { display: inline-flex; align-items: center; gap: .3em; margin: 0 0 .3rem; color: var(--on-green-soft); font-size: .85rem; text-decoration: none; }
+.counter-back:hover { color: #fff; }
+.counter-back svg { width: 16px; height: 16px; transform: scaleX(1); }
+.rack { max-width: 980px; margin: .6rem auto 0; }
+.box-sec { margin-top: 1.6rem; }
+.box-h { font: 400 1.35rem var(--font-display); margin: 0 0 .8rem; padding-bottom: .35rem; border-bottom: 3px double var(--line); }
 @media (max-width: 899px) { .counter-in { padding: .4rem 1rem 0; } .counter-deco { display: none; } .box-body { padding: 1.1rem 1rem 2rem; } .counter h1 { font-size: 1.9rem; } }
 
 /* paper sheets */
@@ -110,15 +118,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* onboarding */
 .brand { font-family: var(--font-display); font-weight: 400; font-size: 2.2rem; margin: .4rem 0 0; line-height: 1; color: #fff; }
 .tagline { font-family: var(--font-display); font-style: italic; color: var(--on-green-soft); margin: .2rem 0 0; font-size: .95rem; }
-
-/* tabs: cream file tabs rising out of the green counter */
-.tabs { display: flex; gap: 4px; max-width: 480px; margin: 0; }
-.tabs button { flex: 1; position: relative; background: none; border: 0; border-radius: 6px 6px 0 0; padding: .6rem .3rem .7rem; min-height: 44px; cursor: pointer; white-space: nowrap; font-family: var(--font-body); font-size: .95rem; color: var(--on-green-soft); }
-.tabs button:hover { color: #fff; }
-.tabs button.on { background: var(--paper); color: var(--ink); font-weight: 600; }
-.tabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: var(--paper); }
-.count { display: inline-block; margin-left: .4em; padding: 1px 7px; border-radius: 1em; background: rgba(255,255,255,.12); font-family: var(--font-type); font-size: .7rem; vertical-align: 1px; }
-.tabs button.on .count { background: rgba(30,42,34,.1); }
 .tabs button .count.hot, .tabs button.on .count.hot { background: var(--wax); color: #fff; }
 .empty { display: grid; justify-items: center; gap: .8rem; text-align: center; padding: 2.5rem 1rem 3rem; color: var(--ink-soft); font-style: italic; }
 .empty .plain-env { width: 120px; opacity: .8; } .empty p { max-width: 24em; }
