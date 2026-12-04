@@ -54,6 +54,9 @@ export const ENVELOPE_STYLES: EnvelopeStyleDef[] = [
   E('dove-grey', 'everyday', '#d3d2cc', plain('#f4f1ea'), { flap: 'square', stock: 'linen', liner: 'tissue' }),
   E('sage', 'everyday', '#c9d2ba', plain('#e9ecdd'), { stock: 'linen' }),
   E('business', 'everyday', '#f1ede2', { kind: 'stripes', a: '#e4ebf3', b: '#b4c5dc' }, { flap: 'square', liner: 'security' }),
+  E('ivory-linen', 'everyday', '#efe6d0', plain('#e3d9c0'), { stock: 'linen' }),
+  E('manila', 'everyday', '#e3cb94', plain('#d6bd85'), { flap: 'square', stock: 'card' }),
+  E('lavender', 'everyday', '#e2d9e6', plain('#f1ecf3'), { flap: 'round' }),
   // luxury
   E('lined', 'luxury', '#efe4cc', { kind: 'diamonds', a: '#27405e', b: '#c9a24a' }, { stock: 'laid' }),
   E('lined-rose', 'luxury', '#f1ddd6', { kind: 'sprigs', a: '#8f3d55', b: '#f3d3cf' }),
@@ -65,21 +68,28 @@ export const ENVELOPE_STYLES: EnvelopeStyleDef[] = [
   E('gilt', 'luxury', '#f5f0e4', plain('#e2d19c'), { flap: 'round', stock: 'card', trim: 'gilt', liner: 'damask' }),
   E('midnight', 'luxury', '#1f2a44', plain('#141c33'), { liner: 'stars', trim: 'gilt' }),
   E('ticking', 'luxury', '#f4f1e8', { kind: 'stripes', a: '#f6f3ea', b: '#8aa0bf' }, { flap: 'square', stock: 'linen', liner: 'ticking' }),
+  E('cotton-rag', 'luxury', '#f6f2e7', plain('#efe2d6'), { flap: 'deep', stock: 'rag', liner: 'tissue' }),
+  E('calfskin', 'luxury', '#efe1c2', plain('#e2cf9f'), { stock: 'vellum', trim: 'gilt' }),
   // travel
   E('airmail', 'travel', '#f3f0e6', { kind: 'stripes', a: '#dfe7ee', b: '#cdd9e4' }, { border: 'airmail', stock: 'onion' }),
   E('paravion', 'travel', '#dbe5ec', { kind: 'stripes', a: '#e4ebf3', b: '#b4c5dc' }, { stock: 'onion', marks: ['paravion'], liner: 'security' }),
   E('express', 'travel', '#f0e6cf', plain('#e3d5b4'), { marks: ['express'] }),
   E('registered', 'travel', '#e4d2a4', plain('#d6c08c'), { flap: 'square', stock: 'kraft', marks: ['registered'] }),
   E('worn', 'travel', '#e5d5b2', plain('#d6c49b'), { stock: 'pulp', wear: 1 }),
+  E('old-registered', 'travel', '#ead9ae', plain('#dcc795'), { flap: 'square', stock: 'creased', marks: ['registered'], wear: 0.5 }),
   // occasions
   E('mourning', 'occasions', '#efebe2', plain('#3a3633'), { border: 'mourning' }),
   E('wedding', 'occasions', '#fbf8f1', plain('#f1e7d2'), { flap: 'deep', stock: 'card', trim: 'gilt', liner: 'tissue' }),
   E('billet-doux', 'occasions', '#f0d3d2', { kind: 'sprigs', a: '#a9383a', b: '#f3d3cf' }, { flap: 'round', liner: 'hearts' }),
   E('christmas', 'occasions', '#7c2226', { kind: 'sprigs', a: '#f3ead6', b: '#2f5d3c' }, { liner: 'holly' }),
+  E('anniversary', 'occasions', '#f6ecd9', plain('#e8d8b8'), { flap: 'round', stock: 'card', trim: 'gilt', liner: 'roses' }),
   // rough
   E('kraft', 'rough', '#c9a474', plain('#b78f5e'), { stock: 'kraft' }),
   E('kraft-string', 'rough', '#c39a66', plain('#b0885a'), { flap: 'square', stock: 'kraft', closure: 'string' }),
   E('recycled', 'rough', '#bcb5a5', plain('#aaa291'), { stock: 'pulp', wear: 0.45 }),
+  E('ribbed', 'rough', '#c39b65', plain('#b08a58'), { flap: 'square', stock: 'ribbed' }),
+  E('flecked', 'rough', '#ece5d3', plain('#ddd3bd'), { stock: 'flecked' }),
+  E('pocket', 'rough', '#e4d4ae', plain('#d5c39a'), { stock: 'creased', wear: 0.75 }),
 ]
 
 export function envelopeStyleById(id: string) {

@@ -402,6 +402,9 @@ function build(key: string): HTMLCanvasElement | null {
 }
 
 const cache = new Map<string, string>()
+// the photographed textures are plain files: known from the start, so no render ever waits for them
+for (const n of PHOTO_GRAINS) cache.set('grain:' + n, `${import.meta.env.BASE_URL}paper/grain-${n}.webp`)
+for (const n of PHOTO_MOTTLES) cache.set('mottle:' + n, `${import.meta.env.BASE_URL}paper/mottle-${n}.webp`)
 const pending = new Map<string, Promise<string | undefined>>()
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -412,17 +415,6 @@ export function texUrl(key: string): string | undefined { return cache.get(key) 
 export function requestTex(key: string): Promise<string | undefined> {
   const hit = cache.get(key)
   if (hit) return Promise.resolve(hit)
-  const [type, name] = key.split(':')
-  if (type === 'grain' && PHOTO_GRAINS.has(name)) {
-    const url = `${import.meta.env.BASE_URL}paper/grain-${name}.webp`
-    cache.set(key, url)
-    return Promise.resolve(url)
-  }
-  if (type === 'mottle' && PHOTO_MOTTLES.has(name)) {
-    const url = `${import.meta.env.BASE_URL}paper/mottle-${name}.webp`
-    cache.set(key, url)
-    return Promise.resolve(url)
-  }
   let p = pending.get(key)
   if (!p) {
     p = new Promise<string | undefined>(resolve => {
