@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { LetterDesign } from '../types'
 import { MARGIN_TOP, MARGIN_X, PAGE_W, hash, luminance, shade } from './geometry'
 import './stationery.css'
-import { GRAIN_TILE, MARBLE_TILE, MOTTLE_H, MOTTLE_W, cssUrl, useTex } from './paper/textures'
+import { GRAIN_TILE, MARBLE_TILE, grainTile, MOTTLE_H, MOTTLE_W, cssUrl, useTex } from './paper/textures'
 import type { GrainKind, MottleKind } from './paper/textures'
 import { fringeClip, sheetClip } from './paper/edges'
 import type { EdgeKind, EdgeSpec, Side } from './paper/edges'
@@ -77,6 +77,8 @@ export const PAPERS: PaperDef[] = [
   p('azure-laid', 'azureLaid', 'everyday', '#d5e1ea', 'laid', { mottle: 'soft', watermark: 'posthorn' }),
   p('rose', 'rose', 'everyday', '#f3dcd7', 'laid', { edge: 'scalloped', mottle: 'soft' }),
   p('sage-linen', 'sageLinen', 'everyday', '#dfe5d2', 'linen', { mottle: 'soft' }),
+  p('ivory-linen', 'ivoryLinen', 'everyday', '#f1e8d2', 'linen', { mottle: 'soft' }),
+  p('mist-rag', 'mistRag', 'everyday', '#dfe4e4', 'rag', { edge: 'deckle', mottle: 'soft' }),
   // ----- luxury -----
   p('cotton-rag', 'cottonRag', 'luxury', '#f7f3e8', 'rag', { edge: 'deckle', mottle: 'soft' }),
   p('deckle', 'deckle', 'luxury', '#eee5d0', 'handmade', { edge: 'deckle', decoration: 'inclusions', mottle: 'soft' }),
@@ -88,12 +90,16 @@ export const PAPERS: PaperDef[] = [
   p('floral-violet', 'floralViolet', 'luxury', '#f5f0e4', 'wove', { decoration: 'floral-violet', extraTop: 30, mottle: 'soft' }),
   p('floral-meadow', 'floralMeadow', 'luxury', '#f6f1df', 'rag', { decoration: 'floral-meadow', mottle: 'soft' }),
   p('floral-wisteria', 'floralWisteria', 'luxury', '#f4f0e6', 'wove', { decoration: 'floral-wisteria', extraTop: 44, mottle: 'soft' }),
+  p('watercolour', 'watercolour', 'luxury', '#f8f5ec', 'handmade', { edge: 'deckle', mottle: 'soft' }),
+  p('calfskin', 'calfskin', 'luxury', '#f1e4c6', 'vellum', { mottle: 'vellum', gilt: true }),
   // ----- aged -----
   p('parchment', 'parchment', 'aged', '#e8d5a6', 'vellum', { edge: 'deckle', mottle: 'parchment', worn: 1 }),
   p('vellum', 'vellum', 'aged', '#ece2c6', 'vellum', { mottle: 'vellum', radius: 4, worn: 0.4 }),
   p('tea-stained', 'teaStained', 'aged', '#ead9b4', 'wove', { mottle: 'tea', worn: 0.8 }),
   p('foxed', 'foxed', 'aged', '#eadfc2', 'laid', { mottle: 'foxed', worn: 0.9, edges: { bottom: 'deckle' } }),
   p('sea-chart', 'seaChart', 'aged', '#e6dcc0', 'rag', { mottle: 'aged', back: 'chart', worn: 0.7, edges: { right: 'torn', bottom: 'torn' } }),
+  p('old-letter', 'oldLetter', 'aged', '#efdfba', 'wove', { mottle: 'stained', worn: 0.5 }),
+  p('attic', 'attic', 'aged', '#eadcbc', 'creased', { mottle: 'aged', worn: 0.7 }),
   // ----- travel -----
   p('airmail', 'airmail', 'travel', '#dfe9f1', 'wove', { decoration: 'airmail', extraTop: 18, sheer: 0.05 }),
   p('onion', 'onion', 'travel', '#f2f0e4', 'onion', { sheer: 0.13, mottle: 'crinkle' }),
@@ -106,6 +112,7 @@ export const PAPERS: PaperDef[] = [
   p('rail-telegraph', 'railTelegraph', 'travel', '#e9d9b6', 'pulp', { pattern: 'lined', ruleColor: '#8a6a4a', decoration: 'rail-telegraph', extraTop: 128, mottle: 'pulp', edges: { top: 'perf' } }),
   p('cafe', 'cafe', 'travel', '#f2e7cf', 'wove', { decoration: 'cafe', extraTop: 96, mottle: 'soft' }),
   p('postcard', 'postcard', 'travel', '#efe4c8', 'card', { decoration: 'postcard', extraTop: 150, radius: 5, mottle: 'aged', worn: 0.5 }),
+  p('tissue-rose', 'tissueRose', 'travel', '#f5e7e1', 'onion', { sheer: 0.08, mottle: 'soft' }),
   // ----- work and school -----
   p('notebook', 'notebook', 'work', '#fbf9f0', 'wove', { pattern: 'lined', ruleColor: '#8fb0d8', marginLine: '#d77f84', extraLeft: 26, extraTop: 14, edges: { left: 'spiral' } }),
   p('graph', 'graph', 'work', '#f6f7ee', 'wove', { pattern: 'grid', ruleColor: '#9cc3ad', edges: { top: 'perf' } }),
@@ -132,6 +139,9 @@ export const PAPERS: PaperDef[] = [
   p('book-page', 'bookPage', 'rough', '#eee2c4', 'pulp', { mottle: 'aged', back: 'book', worn: 0.8, edges: { left: 'torn' } }),
   p('map-back', 'mapBack', 'rough', '#ebe5d0', 'wove', { mottle: 'aged', back: 'map', worn: 0.6 }),
   p('wallpaper', 'wallpaper', 'rough', '#dfe3d0', 'pulp', { mottle: 'aged', decoration: 'wallpaper', worn: 0.7, edges: { top: 'torn', right: 'torn', bottom: 'torn', left: 'torn' } }),
+  p('wrapping', 'wrapping', 'rough', '#c9a06a', 'ribbed', { mottle: 'kraft', edges: { top: 'torn' } }),
+  p('flecked', 'flecked', 'rough', '#efe8d6', 'flecked', { edge: 'deckle', mottle: 'pulp' }),
+  p('crumpled', 'crumpled', 'rough', '#f3f1ea', 'creased', { mottle: 'soft', worn: 0.3 }),
 ]
 
 export const CUSTOM_PAPER_DEFAULT: NonNullable<LetterDesign['customPaper']> = { color: '#e6ecd9', pattern: 'dots', edge: 'scalloped' }
@@ -294,7 +304,7 @@ export function PaperSheet({ paper, height, lh, baseY, thumb = false, folded, in
       <div className={'ps-sheet' + (dark ? ' is-dark' : '')} data-paper={paper.id} style={{ backgroundColor: bg, clipPath: clip, ...radius }}>
         {mottle && <div className="ps-layer ps-mottle" style={{ backgroundImage: cssUrl(mottle), backgroundSize: `${MOTTLE_W}px ${MOTTLE_H}px` }} />}
         {paper.back && <PaperBack paper={paper} h={height} thumb={thumb} />}
-        {grain && <div className="ps-layer ps-grain" style={{ backgroundImage: cssUrl(grain), backgroundSize: `${GRAIN_TILE}px ${GRAIN_TILE}px` }} />}
+        {grain && <div className="ps-layer ps-grain" style={{ backgroundImage: cssUrl(grain), backgroundSize: `${grainTile(paper.grain)}px ${grainTile(paper.grain)}px` }} />}
         {paper.watermark && !thumb && <Watermark kind={paper.watermark} h={height} />}
         {pat && <div className="ps-layer ps-pattern" style={pat} />}
         {paper.marginLine && (

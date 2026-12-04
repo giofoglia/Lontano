@@ -11,7 +11,7 @@ import { StampArt } from './stamps'
 import { WaxSealArt, sealCrack } from './seals'
 import { Postmark } from './catalog/postmark'
 import './stationery.css'
-import { useTex } from './paper/textures'
+import { GRAIN_TILE, grainTile, useTex } from './paper/textures'
 import {
   ENVELOPE_STYLES, ENVELOPE_FAMILIES, envelopeStyleById, flapOf, outlinePath, linerPaint, marbleKey, wearLayers,
   Marks, StringButton, StringTie, AddressBlock, SenderBlock,
@@ -57,6 +57,7 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
   const geom = flapOf(style)
   const stock = style.stock ?? 'wove'
   const grainUrl = useTex(cheap ? null : 'grain:' + stock)
+  const gt = Math.round((124 * grainTile(stock)) / GRAIN_TILE)
   const linerSeen = side === 'back' && (flap === 'open' || letter !== 'hidden')
   const marbleUrl = useTex(linerSeen ? marbleKey(style) : null)
   const liner = linerSeen ? linerPaint(style, uid, marbleUrl) : { defs: null, fill: style.lining.a }
@@ -70,8 +71,8 @@ export function EnvelopeArt({ design, from, to, side, flap = 'closed', letter = 
   const defs = (
     <defs>
       {grainUrl && (
-        <pattern id={uid + 'g'} width="124" height="124" patternUnits="userSpaceOnUse">
-          <image href={grainUrl} width="124" height="124" preserveAspectRatio="none" opacity={stock === 'kraft' ? 0.5 : stock === 'onion' ? 0.7 : 1} />
+        <pattern id={uid + 'g'} width={gt} height={gt} patternUnits="userSpaceOnUse">
+          <image href={grainUrl} width={gt} height={gt} preserveAspectRatio="none" opacity={stock === 'kraft' ? 0.5 : stock === 'onion' ? 0.7 : 1} />
         </pattern>
       )}
       {!cheap && (

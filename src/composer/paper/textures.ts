@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import { rng } from '../geometry'
 
 /** Fine surface of a paper stock: fibre, tooth, laid lines. Tiles every GRAIN_TILE logical px. */
-export type GrainKind = 'wove' | 'laid' | 'rag' | 'handmade' | 'vellum' | 'onion' | 'kraft' | 'pulp' | 'card' | 'linen'
+export type GrainKind = 'wove' | 'laid' | 'rag' | 'handmade' | 'vellum' | 'onion' | 'kraft' | 'pulp' | 'card' | 'linen' | 'ribbed' | 'creased' | 'flecked'
 /** Slow, sheet-sized unevenness: tone clouds, foxing, tide lines. Tiles every MOTTLE_W x MOTTLE_H logical px. */
-export type MottleKind = 'soft' | 'aged' | 'foxed' | 'tea' | 'parchment' | 'vellum' | 'kraft' | 'carbon' | 'pulp' | 'crinkle'
+export type MottleKind = 'soft' | 'aged' | 'foxed' | 'tea' | 'parchment' | 'vellum' | 'kraft' | 'carbon' | 'pulp' | 'crinkle' | 'stained'
 
 export const GRAIN_TILE = 192
 export const MOTTLE_W = 600
@@ -14,6 +14,14 @@ export const MOTTLE_H = 840
 export const MARBLE_TILE = 150
 
 const G = 384 // texels of a grain tile (2 per logical px)
+
+/** Grains taken from scans of real sheets (public/paper/grain-*.webp), one texel per logical px. */
+export const PHOTO_TILE = 512
+const PHOTO_GRAINS = new Set<string>(['wove', 'card', 'kraft', 'laid', 'linen', 'rag', 'onion', 'handmade', 'vellum', 'pulp', 'ribbed', 'creased', 'flecked'])
+/** sheet-sized stains photographed from real old letters (public/paper/mottle-*.webp) */
+const PHOTO_MOTTLES = new Set<string>(['stained'])
+/** the repeat of a grain, in logical px */
+export const grainTile = (kind: string) => (PHOTO_GRAINS.has(kind) ? PHOTO_TILE : GRAIN_TILE)
 
 // ---------- periodic value noise ----------
 function noise(w: number, h: number, cx: number, cy: number, seed: number): Float32Array {
@@ -216,6 +224,7 @@ interface MottleOpts {
 const MOTTLES: Record<MottleKind, MottleOpts> = {
   soft: { clouds: 0.05, light: 0.05, color: [120, 88, 40], seed: 3 },
   aged: { clouds: 0.13, light: 0.05, fox: 26, color: [128, 86, 30], seed: 5 },
+  stained: { clouds: 0.12, light: 0.04, fox: 60, color: [128, 86, 30], seed: 89 }, // drawn from a photograph; this is the fallback
   foxed: { clouds: 0.12, light: 0.04, fox: 190, blots: 5, color: [130, 84, 30], foxColor: [142, 78, 26], seed: 8 },
   tea: { clouds: 0.1, tide: 0.2, fox: 14, color: [124, 78, 24], seed: 13 },
   parchment: { clouds: 0.2, light: 0.1, fox: 40, blots: 4, veins: 0.09, color: [122, 80, 26], seed: 21 },
@@ -403,6 +412,17 @@ export function texUrl(key: string): string | undefined { return cache.get(key) 
 export function requestTex(key: string): Promise<string | undefined> {
   const hit = cache.get(key)
   if (hit) return Promise.resolve(hit)
+  const [type, name] = key.split(':')
+  if (type === 'grain' && PHOTO_GRAINS.has(name)) {
+    const url = `${import.meta.env.BASE_URL}paper/grain-${name}.webp`
+    cache.set(key, url)
+    return Promise.resolve(url)
+  }
+  if (type === 'mottle' && PHOTO_MOTTLES.has(name)) {
+    const url = `${import.meta.env.BASE_URL}paper/mottle-${name}.webp`
+    cache.set(key, url)
+    return Promise.resolve(url)
+  }
   let p = pending.get(key)
   if (!p) {
     p = new Promise<string | undefined>(resolve => {
