@@ -5,6 +5,7 @@ import type { User } from '../../types'
 import { useT } from '../../lib/i18n'
 import { stampById } from '../../composer/stamps'
 import { fontById } from '../../composer/fonts'
+import { originOf, destinationOf } from '../../lib/ends'
 import { createRack } from './scene'
 import type { CellSpec, Rect, RackScene } from './scene'
 import './rack.css'
@@ -43,8 +44,9 @@ export default function Rack({ me, slots }: { me: User; slots: RackSlot[] }) {
           stamp: stampById(l.design.envelope.stampId).src,
           font: fontById(l.design.fontId).family,
           ink: l.design.inkColor,
-          to: me.name, toPlace: me.place.name, toCountry: me.place.country,
-          postmark: s.user.place.name,
+          // the address it was sent to and the town it was posted in, as the route remembers them
+          to: me.name, toPlace: (destinationOf(l.journey) ?? me.place).name, toCountry: (destinationOf(l.journey) ?? me.place).country,
+          postmark: (originOf(l.journey) ?? s.user.place).name,
           date: DATE.format(l.sentAt).toUpperCase(),
           sealed,
         }

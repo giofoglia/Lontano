@@ -6,7 +6,8 @@ import { useStore, signIn, signOut, bootstrap, checkInvite, acceptInvite, sendLe
 import type { StoredLetter } from '../lib/store'
 import { go } from '../lib/router'
 import { fmtDate, fmtDateShort, fmtDay, fmtDuration, fmtKm } from '../lib/format'
-import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, roughDuration, haversineKm, courierState, nominalArrival, TRANSPORTS } from '../journey'
+import { JourneyTracker, TransportPicker, PlacePicker, planJourney, estimateJourney, isTransportAvailable, roughDuration, haversineKm, courierState, nominalArrival, TRANSPORTS } from '../journey'
+import { placed, originOf } from '../lib/ends'
 import { LetterComposer, LetterView, Envelope } from '../composer'
 import { clearDraft } from '../composer/draft'
 import { IconMail, IconQuill, IconSeal, IconOpen, IconSent, IconBack, IconFwd, IconMap, IconFlag, IconHome, PlainEnvelope } from './icons'
@@ -222,6 +223,7 @@ function StampDeco() {
 function LetterCard({ letter: l, meId, from, to, n }: { letter: StoredLetter; meId: string; from?: User; to?: User; n: number }) {
   const t = useT()
   if (!from || !to) return null
+  ;[from, to] = placed(l, from, to)
   const mine = l.fromId === meId; const arrived = l.arrivesAt <= n
   const opened = !!l.openedAt
   // a letter you have not opened yet stays a surprise: plain white envelope until the seal is broken
@@ -264,8 +266,11 @@ export function LetterScreen({ id }: { id: string }) {
   const [openFail, setOpenFail] = useState(0)
   const wantContent = !!l && !!me && !l.hasContent && (l.fromId === me.id || l.arrivesAt <= n)
   useEffect(() => { if (wantContent) ensureContent(id) }, [wantContent, id, n])
+  // each correspondent where this letter left from and was going to (kept stable: the map listens to them)
+  const fromU = l && byId.get(l.fromId), toU = l && byId.get(l.toId), route = l?.journey
+  const ends = useMemo(() => (route && fromU && toU ? placed({ journey: route }, fromU, toU) : null), [route, fromU, toU])
   if (!me) return null
-  const from = l && byId.get(l.fromId), to = l && byId.get(l.toId)
+  const [from, to] = ends ?? [undefined, undefined]
   if (!l || !from || !to || (l.fromId !== me.id && l.toId !== me.id))
     return <main className="page"><p>{t('app.letter.missing')}</p><a className="btn" href="#/">{t('app.letter.back')}</a></main>
   const mine = l.fromId === me.id; const arrived = l.arrivesAt <= n
@@ -375,7 +380,11 @@ export function Write({ toId }: { toId?: string }) {
   const [transport, setTransport] = useState<TransportId | null>(null)
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(false)
   const [sent, setSent] = useState<StoredLetter | null>(null)
+  // where it is posted from: home unless the sender says otherwise (away on a trip, staying with family)
+  const [origin, setOrigin] = useState<Place | null>(null)
   if (!me) return null
+  const from = origin ?? me.place
+  const sender = origin ? { ...me, place: origin } : me
 
   if (!to || to.id === me.id) return (
     <main className="letter">
@@ -398,7 +407,7 @@ export function Write({ toId }: { toId?: string }) {
     </main>)
 
   if (step === 'compose') return (
-    <LetterComposer sender={me} recipient={to} initial={design ?? undefined}
+    <LetterComposer sender={sender} recipient={to} initial={design ?? undefined}
       onDone={d => { setDesign(d); setStep('carrier'); window.scrollTo(0, 0) }} onCancel={() => go('')} />)
 
   if (step === 'sent' && sent) {
@@ -408,7 +417,7 @@ export function Write({ toId }: { toId?: string }) {
         <header className="lhd"><span /><div className="lhd-ttl"><h1>{t('app.write.postedTitle')}</h1><p>{t('app.write.step', { n: '4' })}</p></div><span /><Steps n={4} /></header>
         <div className="posted">
           <StampDeco />
-          <div className="posted-env"><Envelope design={sent.design} from={me} to={to} sealed size="md" postmark={{ place: me.place.name, date: sent.sentAt }} /></div>
+          <div className="posted-env"><Envelope design={sent.design} from={sender} to={to} sealed size="md" postmark={{ place: (originOf(sent.journey) ?? from).name, date: sent.sentAt }} /></div>
           <h2>{t('app.write.sentTitle')}</h2>
           <p>{t('app.write.sentLead2', { name: to.name, place: to.place.name, km: fmtKm(sent.journey.totalKm), legs })}</p>
           <div className="posted-when"><small>{t('app.write.expected')}</small><b>{t('app.write.around', { d: fmtDay(nominalArrival(sent)) })}</b><small>{t('app.write.note')}</small></div>
@@ -424,18 +433,25 @@ export function Write({ toId }: { toId?: string }) {
     if (!transport || !design) return
     setBusy(true); setErr(false)
     try {
-      const journey = await planJourney(me.place, to.place, transport)
+      const journey = await planJourney(from, to.place, transport)
       const letter = await sendLetter(to.id, transport, journey, design)
       clearDraft(me.id, to.id).catch(() => {})   // only now is the draft safe to throw away
       setSent(letter); setStep('sent'); window.scrollTo(0, 0)
     } catch (e) { console.error(e); setErr(true) } finally { setBusy(false) }
   }
-  const est = transport ? estimateJourney(me.place, to.place, transport) : null
+  const est = transport ? estimateJourney(from, to.place, transport) : null
+  const home = from.lon === me.place.lon && from.lat === me.place.lat
+  const pickOrigin = (p: Place) => {
+    const away = p.lon !== me.place.lon || p.lat !== me.place.lat
+    setOrigin(away ? p : null)
+    // a carrier that cannot make this trip (only the postman's legs within one town) is let go
+    if (transport && !isTransportAvailable(p, to.place, transport)) setTransport(null)
+  }
   return (
     <main className="letter">
       <header className="lhd">
         <button className="lhd-back" onClick={() => setStep('compose')} disabled={busy} aria-label={t('app.write.edit')}><IconBack /></button>
-        <div className="lhd-ttl"><h1>{t('app.write.how')}</h1><p>{me.place.name} · {to.place.name}, {fmtKm(estimateJourney(me.place, to.place, 'pigeon').km)}</p></div>
+        <div className="lhd-ttl"><h1>{t('app.write.how')}</h1><p>{from.name} · {to.place.name}, {fmtKm(estimateJourney(from, to.place, 'pigeon').km)}</p></div>
         <div className="lhd-acts">
           <button className="btn" onClick={() => setStep('compose')} disabled={busy}><IconBack />{t('app.write.edit')}</button>
           <button className="btn primary" onClick={send} disabled={!transport || busy}><IconSent />{busy ? t('app.write.planning') : est ? t('app.write.sendIn', { d: roughDuration(est.ms) }) : t('app.write.send')}</button>
@@ -443,7 +459,13 @@ export function Write({ toId }: { toId?: string }) {
         <Steps n={3} />
       </header>
       <div className="lbody carrier">
-        <TransportPicker from={me.place} to={to.place} value={transport} onChange={setTransport} />
+        <section className="origin">
+          <div className="field"><span>{t('app.write.from')}</span>
+            <PlacePicker value={from} onChange={pickOrigin} placeholder={t('app.onb.cityPh')} /></div>
+          <p className="origin-note">{home ? t('app.write.fromHome') : t('app.write.fromAway', { home: me.place.name })}
+            {!home && <> <button type="button" className="linkish" onClick={() => pickOrigin(me.place)}>{t('app.write.fromBack', { home: me.place.name })}</button></>}</p>
+        </section>
+        <TransportPicker from={from} to={to.place} value={transport} onChange={setTransport} />
         {err && <p className="error" role="alert">{t('app.write.failed')}</p>}
       </div>
     </main>)
