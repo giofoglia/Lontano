@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react'
 import type { LetterDesign, Place, TransportId, User } from '../types'
 import { useT, useLang, setLang } from '../lib/i18n'
 import { useNow } from '../lib/clock'
@@ -212,13 +212,26 @@ export function FriendBox({ id }: { id: string }) {
     </main>)
 }
 
-function StampDeco() {
+/** The post office's date stamp, struck with the town and the day: on the counter, today in your town. */
+function StampDeco({ place, date }: { place?: string; date?: number }) {
+  const lang = useLang(); const { me } = useUsers(); const id = useId()
+  const town = (place ?? me?.place.name ?? '').toUpperCase()
+  const day = new Intl.DateTimeFormat(lang === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).format(date ?? Date.now()).replace('.', '').toUpperCase()
+  const long = town.length > 13
   return (
-    <svg className="counter-deco" viewBox="0 0 92 92" aria-hidden="true" focusable="false">
-      <rect x="4" y="4" width="84" height="84" fill="var(--green-deep)" /><rect x="9" y="9" width="74" height="74" fill="none" stroke="var(--brass-light)" strokeDasharray="3 3" />
-      <circle cx="46" cy="46" r="24" fill="none" stroke="var(--brass-light)" strokeWidth="1.2" />
-      <path d="M34 54c3-9 9-14 14-14s8 4 10 10M46 40V30l6 3" fill="none" stroke="var(--brass-light)" strokeWidth="1.2" strokeLinecap="round" />
-      <text x="46" y="78" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="7" fill="var(--brass-light)" letterSpacing="1.5">LONTANO</text>
+    <svg className="counter-deco" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <defs>
+        <path id={id + 't'} d="M 15 50 A 35 35 0 0 1 85 50" />
+        <path id={id + 'b'} d="M 12 50 A 38 38 0 0 0 88 50" />
+      </defs>
+      <g fill="none" stroke="currentColor"><circle cx="50" cy="50" r="46" strokeWidth="2" /><circle cx="50" cy="50" r="29" strokeWidth="1.2" />
+        <path d="M 23 41 H 77 M 23 59 H 77" strokeWidth="1.2" /></g>
+      <g fill="currentColor" fontFamily="IBM Plex Mono, monospace">
+        <text fontSize={long ? 8 : 9.5} letterSpacing={long ? 0.6 : 1.6}><textPath href={'#' + id + 't'} startOffset="50%" textAnchor="middle" {...(town.length > 17 ? { textLength: 104, lengthAdjust: 'spacingAndGlyphs' } : {})}>{town}</textPath></text>
+        <text fontSize="7.5" letterSpacing="2.4"><textPath href={'#' + id + 'b'} startOffset="50%" textAnchor="middle">LONTANO</textPath></text>
+        <text x="50" y="54" textAnchor="middle" fontSize="10.5" letterSpacing=".6">{day}</text>
+        <circle cx="12.5" cy="50" r="1.6" /><circle cx="87.5" cy="50" r="1.6" />
+      </g>
     </svg>)
 }
 
@@ -439,7 +452,7 @@ export function Write({ toId }: { toId?: string }) {
       <main className="letter">
         <header className="lhd"><span /><div className="lhd-ttl"><h1>{t('app.write.postedTitle')}</h1><p>{t('app.write.step', { n: '4' })}</p></div><span /><Steps n={4} /></header>
         <div className="posted">
-          <StampDeco />
+          <StampDeco place={(originOf(sent.journey) ?? from).name} date={sent.sentAt} />
           <div className="posted-env"><Envelope design={sent.design} from={sender} to={to} sealed size="md" postmark={{ place: (originOf(sent.journey) ?? from).name, date: sent.sentAt }} /></div>
           <h2>{t('app.write.sentTitle')}</h2>
           <p>{t('app.write.sentLead2', { name: to.name, place: to.place.name, km: fmtKm(sent.journey.totalKm), legs })}</p>
