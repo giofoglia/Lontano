@@ -10,7 +10,7 @@ import { createRack } from './scene'
 import type { CellSpec, Rect, RackScene } from './scene'
 import './rack.css'
 
-export interface RackSlot { user: User; letters: StoredLetter[]; fresh: number; coming: number }
+export interface RackSlot { user: User; letters: StoredLetter[]; fresh: number }
 
 const DATE = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })
 const PLAIN = '#f4efe3'
@@ -93,13 +93,11 @@ export default function Rack({ me, slots }: { me: User; slots: RackSlot[] }) {
   const count = (k: string, n: number) => t(n === 1 ? k + '1' : k + 'N', { n: String(n) })
   const tags = (s: RackSlot) => <>
     {s.fresh > 0 && <span className="rk-flag">{count('app.rack.new', s.fresh)}</span>}
-    {s.coming > 0 && <span className="rk-coming">{count('app.rack.coming', s.coming)}</span>}
   </>
   const label = (s: RackSlot) => [
     s.user.name + ', ' + s.user.place.name,
     count('app.rack.letters', s.letters.length),
     s.fresh ? count('app.rack.new', s.fresh) : '',
-    s.coming ? count('app.rack.coming', s.coming) : '',
   ].filter(Boolean).join('. ')
 
   // without WebGL: the same slots as a plain list

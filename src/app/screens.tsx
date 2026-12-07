@@ -145,13 +145,14 @@ export function Mailbox() {
     if (!me) return []
     return users.filter(u => u.id !== me.id).sort((a, b) => a.name.localeCompare(b.name)).map(u => {
       const theirs = letters.filter(l => l.fromId === u.id && l.toId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
-      return { user: u, letters: theirs, fresh: theirs.filter(l => !l.openedAt).length, coming: letters.filter(l => l.fromId === u.id && l.toId === me.id && l.arrivesAt > n).length }
+      return { user: u, letters: theirs, fresh: theirs.filter(l => !l.openedAt).length }
     })
   }, [users, letters, me, n])
   if (!me) return null
   const arrived = letters.filter(l => l.toId === me.id && l.arrivesAt <= n)
   const incoming = letters.filter(l => l.toId === me.id && l.arrivesAt > n)
-  const road = letters.filter(l => (l.toId === me.id || l.fromId === me.id) && l.arrivesAt > n).sort((a, b) => nominalArrival(a) - nominalArrival(b))
+  // what is coming to you is listed by when it was posted: its arrival is a secret until it is here
+  const road = [...incoming.sort((a, b) => b.sentAt - a.sentAt), ...letters.filter(l => l.fromId === me.id && l.arrivesAt > n).sort((a, b) => nominalArrival(a) - nominalArrival(b))]
   const delivered = letters.filter(l => l.fromId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
   const unread = arrived.filter(l => !l.openedAt).length
   const parts = [
@@ -185,7 +186,8 @@ export function FriendBox({ id }: { id: string }) {
   const u = byId.get(id)
   if (!me) return null
   if (!u || u.id === me.id) return <main className="box"><div className="box-body"><div className="empty"><p>{t('app.fbox.missing')}</p><a className="btn" href="#/">{t('app.letter.back')}</a></div></div></main>
-  const between = letters.filter(l => (l.fromId === u.id && l.toId === me.id) || (l.fromId === me.id && l.toId === u.id))
+  // a letter still travelling to you is not shown here: who sent it stays a secret until it arrives
+  const between = letters.filter(l => (l.fromId === u.id && l.toId === me.id && l.arrivesAt <= n) || (l.fromId === me.id && l.toId === u.id))
   const inHole = between.filter(l => l.fromId === u.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
   const road = between.filter(l => l.arrivesAt > n).sort((a, b) => nominalArrival(a) - nominalArrival(b))
   const mine = between.filter(l => l.fromId === me.id && l.arrivesAt <= n).sort((a, b) => b.arrivesAt - a.arrivesAt)
@@ -225,6 +227,18 @@ function LetterCard({ letter: l, meId, from, to, n }: { letter: StoredLetter; me
   if (!from || !to) return null
   ;[from, to] = placed(l, from, to)
   const mine = l.fromId === meId; const arrived = l.arrivesAt <= n
+  // on its way to you: only the town it was posted in. Who wrote it, how it travels and when it comes stay a secret.
+  if (!mine && !arrived) return (
+    <li>
+      <div className="card is-coming">
+        <div className="card-env"><PlainEnvelope travelling /></div>
+        <div className="card-body">
+          <h3>{t('app.box.fromTown', { town: from.place.name })}</h3>
+          <p className="route">{from.place.country ?? ''}</p>
+          <p className="status"><IconSent /> {t('app.box.toYou')}</p>
+        </div>
+      </div>
+    </li>)
   const opened = !!l.openedAt
   // a letter you have not opened yet stays a surprise: plain white envelope until the seal is broken
   const secret = !mine && !opened
@@ -274,6 +288,14 @@ export function LetterScreen({ id }: { id: string }) {
   if (!l || !from || !to || (l.fromId !== me.id && l.toId !== me.id))
     return <main className="page"><p>{t('app.letter.missing')}</p><a className="btn" href="#/">{t('app.letter.back')}</a></main>
   const mine = l.fromId === me.id; const arrived = l.arrivesAt <= n
+  if (!mine && !arrived) return (
+    <main className="letter">
+      <header className="lhd">
+        <a className="lhd-back" href="#/" aria-label={t('app.letter.back')}><IconBack /></a>
+        <div className="lhd-ttl"><h1>{t('app.box.fromTown', { town: from.place.name })}</h1><p>{t('app.box.toYou')}</p></div><span />
+      </header>
+      <div className="lbody"><div className="empty"><PlainEnvelope travelling /><p>{t('app.letter.secret')}</p></div></div>
+    </main>)
   const canRead = (mine || !!l.openedAt) && l.hasContent
   const postmark = [
     t('app.letter.pm.posted', { d: fmtDateShort(l.sentAt), place: from.place.name }),
@@ -365,10 +387,11 @@ function Steps({ n }: { n: number }) {
 
 /** One line about the correspondence with a friend: who wrote last, what is owed. */
 function correspondence(letters: StoredLetter[], meId: string, u: User, n: number, t: ReturnType<typeof useT>) {
-  const between = letters.filter(l => (l.fromId === meId && l.toId === u.id) || (l.fromId === u.id && l.toId === meId)).sort((a, b) => b.sentAt - a.sentAt)
+  // a letter still on its way to you does not count: it is not known who sent it yet
+  const between = letters.filter(l => (l.fromId === meId && l.toId === u.id) || (l.fromId === u.id && l.toId === meId && l.arrivesAt <= n)).sort((a, b) => b.sentAt - a.sentAt)
   const last = between[0]
   if (!last) return t('app.write.ctx.none')
-  if (last.fromId === u.id) return last.arrivesAt > n ? t('app.write.ctx.coming', { name: u.name }) : t('app.write.ctx.owe', { name: u.name })
+  if (last.fromId === u.id) return t('app.write.ctx.owe', { name: u.name })
   return last.arrivesAt > n ? t('app.write.ctx.yoursTravel') : t('app.write.ctx.yours', { d: fmtDateShort(last.sentAt) })
 }
 
