@@ -1,0 +1,10 @@
+{
+  "name": "Lontano",
+  "short_name": "Lontano",
+  "description": "Letters that take their time.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#ece3cf",
+  "theme_color": "#1f3d31",
+  "icons": [{ "src": "icon-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any maskable" }, { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
